@@ -161,6 +161,7 @@ function assets() {
   if (found['/lists.html']) found['/lists']=found['/lists.html'];
   if (found['/admin.html']) found['/admin']=found['/admin.html'];
   if (found['/photos.html']) found['/photos']=found['/photos.html'];
+  if (found['/screen.html']) found['/screen']=found['/screen.html'];
   return found;
 }
 // Frames reload themselves when this changes, so an update never needs someone at the wall.
@@ -330,7 +331,8 @@ async function serve(req,res){
   // other change (adding or taking away time, removing from the record, who has it and their allowance) needs a manage
   // token in X-Gingham-Manage, and only the household's PIN gets one: the guard is here, not in the wall's buttons. The
   // PIN is checked once, against its hash, and is never kept, logged or sent back; the token lives in this server's
-  // memory and in a variable on the frame's page, nowhere else (DESIGN.md → Screen time).
+  // memory and in a variable on the frame's page, nowhere else (DESIGN.md → Screen time). A phone of the household (an
+  // owner's, not an admin's) passes the same check, and /screen unlocks with the same PIN (MER-2435).
   if (pathname === '/api/rewards' || pathname.startsWith('/api/rewards/')) {
     const rewards = fixture ? fixtureRewards : home.rewards, householdId = fixture ? 'fixture' : home.id;
     const failed = e => json(res, e.status || 500, {error: e.status ? e.message : 'Can’t change screen time right now. Try again.'});
@@ -361,8 +363,8 @@ async function serve(req,res){
     const person = String(body.person || ''), entry = String(body.entry || ''), by = grant.id;
     const open = {start: () => rewards.start(person, by), stop: () => rewards.stop(person, by), 'cancel-start': () => rewards.cancelStart(person), resume: () => rewards.resume(person, entry)};
     const guarded = {
-      adjust: () => rewards.adjust(person, body.minutes, body.reason == null ? null : body.reason, by),
-      remove: () => rewards.remove(person, entry, by), restore: () => rewards.restore(person, entry, by),
+      adjust: () => rewards.adjust(person, body.minutes, body.reason == null ? null : body.reason, by, {day: body.day, key: body.key}),
+      remove: () => rewards.remove(person, entry, by, body.day), restore: () => rewards.restore(person, entry, by, body.day),
       person: () => rewards.person({id: body.id == null ? undefined : String(body.id), name: body.name, on: body.on, allowance: body.allowance}, by)
     };
     const run = open[action] || guarded[action];

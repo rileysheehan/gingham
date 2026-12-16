@@ -5,6 +5,24 @@
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
   function toast(text) { var t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toast.timer); toast.timer = setTimeout(function () { t.hidden = true; }, 3200); }
   function showError(action, message) { var p = document.querySelector('.error[data-for="' + action + '"]'); if (p) p.textContent = message || ''; }
+  // A button is off while its change is on its way, which drops the cursor to the page; once it is back on, so is the
+  // cursor (WCAG 2.4.3), unless the reader has already moved somewhere else. Says whether the cursor went back.
+  function enable(button) {
+    button.disabled = false;
+    var at = document.activeElement;
+    if (!at || at === document.body || at === button) { button.focus(); return true; }
+    return false;
+  }
+  // The households are then drawn afresh, New link with them. When it made a link, the cursor goes on to Copy link on the card
+  // the page scrolls to (without a scroll of its own, so the card decides what is in view); otherwise to the new button with
+  // the same data-key.
+  function keyed(key) { var all = document.querySelectorAll('[data-key]'); for (var i = 0; i < all.length; i++) if (all[i].getAttribute('data-key') === key) return all[i]; return null; }
+  function refocus(button, made) {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    if (made) { $('made-copy').focus({ preventScroll: true }); return; }
+    var key = button.getAttribute('data-key'), twin = key && keyed(key);
+    if (twin && twin !== button) twin.focus();
+  }
   function call(method, path, body) {
     return fetch('/api/admin' + path, { method: method, headers: { 'X-Gingham': '1', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { status: r.status, data: d }; }); });
@@ -19,16 +37,18 @@
   function act(action, body, button) {
     showError(action, ''); button.disabled = true;
     return call('POST', '/' + action, body).then(function (r) {
-      button.disabled = false;
+      var back = enable(button);
       if (r.status !== 200) { showError(action, r.data.error || 'That did not work. Try again.'); return null; }
-      render(r.data); if (r.data.made) showLink(r.data.made);
+      render(r.data);
+      if (r.data.made) showLink(r.data.made);
+      if (back) refocus(button, r.data.made);
       return r.data;
-    }, function () { button.disabled = false; showError(action, 'Can’t reach the server. Check your connection.'); return null; });
+    }, function () { enable(button); showError(action, 'Can’t reach the server. Check your connection.'); return null; });
   }
   function showLink(made) {
     $('made').hidden = false; $('made-title').textContent = 'Send this to ' + made.name;
     $('made-note').textContent = 'By text or however you like. Opening it makes that device the one that sets ' + made.name + ' up.';
-    $('made-link').textContent = made.link; $('made').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('made-link').textContent = made.link; $('made').scrollIntoView({ behavior: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
   }
   $('made-copy').onclick = function () {
     var link = $('made-link').textContent;
@@ -43,7 +63,7 @@
       grow.appendChild(el('div', 'name', h.name));
       grow.appendChild(el('div', 'sub', [h.place || 'no place set', plural(h.frames, 'frame'), h.owners ? plural(h.owners, 'owner') : 'nobody looks after it yet', ago(h.lastSeen)].join(' · ')));
       var open = el('a', 'small button-link', 'Set up'); open.href = '/setup?household=' + encodeURIComponent(h.id);
-      var link = el('button', 'small', 'New link'); link.onclick = function () { act('owner-link', { household: h.id, whose: '' }, link); };
+      var link = el('button', 'small', 'New link'); link.setAttribute('data-key', 'new-link:' + h.id); link.onclick = function () { act('owner-link', { household: h.id, whose: '' }, link); };
       buttons.appendChild(open); buttons.appendChild(link);
       li.appendChild(grow); li.appendChild(buttons); list.appendChild(li);
     });

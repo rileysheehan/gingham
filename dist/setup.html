@@ -23,19 +23,19 @@
       <ul class="results" id="h-results" hidden></ul>
       <p class="note" id="h-zone"></p>
       <button class="primary" id="h-save">Save</button>
-      <p class="error" data-for="household"></p>
+      <p class="error" data-for="household" role="status"></p>
     </section>
 
     <section class="card" id="calendars">
       <h2 class="eyebrow">Calendars</h2>
       <ul class="rows" id="c-list"></ul>
-      <p class="error" data-for="calendar-edit"></p>
+      <p class="error" data-for="calendar-edit" role="status"></p>
       <details>
         <summary>Add a calendar</summary>
         <label>Whose calendar, or what it is for<input id="c-name" maxlength="40" autocomplete="off" placeholder="Sam, Family, School"></label>
         <label>Its subscription link<input id="c-link" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https:// or webcal://"></label>
         <button class="primary" id="c-add">Add calendar</button>
-        <p class="error" data-for="calendar-add"></p>
+        <p class="error" data-for="calendar-add" role="status"></p>
         <div class="help">
           <p><b>Google Calendar</b>, on a computer: Settings, pick the calendar, then copy “Secret address in iCal format”.</p>
           <p><b>Apple Calendar</b>: tap the ⓘ beside the calendar, turn on Public Calendar, then Share Link.</p>
@@ -57,13 +57,13 @@
         <div class="chips" id="ln-kind"><button class="chip" data-kind="household" aria-pressed="true">A household list</button><button class="chip" data-kind="person" aria-pressed="false">A person’s list</button><button class="chip" data-kind="kid" aria-pressed="false">A young child’s list</button></div>
         <div class="chips" id="ln-icons"></div>
         <button class="primary" id="ln-add">Make list</button>
-        <p class="error" data-for="list-add"></p>
+        <p class="error" data-for="list-add" role="status"></p>
       </details>
       <details id="l-connect">
         <summary>Connect Todoist</summary>
         <label>Todoist API token<input id="l-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
         <button class="primary" id="l-save-token">Connect</button>
-        <p class="error" data-for="todoist"></p>
+        <p class="error" data-for="todoist" role="status"></p>
         <div class="help"><p>In Todoist: Settings, Integrations, Developer, then copy your API token. It lets the frame show your lists and check things off.</p></div>
       </details>
       <details id="l-google" hidden>
@@ -77,9 +77,9 @@
           <button class="quiet" id="gt-choose">Choose Google lists</button>
           <button class="quiet" id="gt-disconnect">Disconnect</button>
         </div>
-        <p class="error" data-for="googletasks-start"></p>
-        <p class="error" data-for="googletasks-lists"></p>
-        <p class="error" data-for="googletasks-disconnect"></p>
+        <p class="error" data-for="googletasks-start" role="status"></p>
+        <p class="error" data-for="googletasks-lists" role="status"></p>
+        <p class="error" data-for="googletasks-disconnect" role="status"></p>
       </details>
       <details id="l-microsoft" hidden>
         <summary id="ms-summary">Connect Microsoft To Do</summary>
@@ -100,9 +100,9 @@
           <button class="quiet" id="ms-disconnect">Disconnect</button>
           <p class="note small">Disconnecting forgets the sign-in here. To take back Gingham’s access at Microsoft too, use <a href="https://account.live.com/consent/Manage" target="_blank" rel="noopener">Microsoft’s app access page</a>; a work account’s administrator manages it there.</p>
         </div>
-        <p class="error" data-for="microsoft-start"></p>
-        <p class="error" data-for="microsoft-lists"></p>
-        <p class="error" data-for="microsoft-disconnect"></p>
+        <p class="error" data-for="microsoft-start" role="status"></p>
+        <p class="error" data-for="microsoft-lists" role="status"></p>
+        <p class="error" data-for="microsoft-disconnect" role="status"></p>
       </details>
       <details id="l-caldav">
         <summary id="cd-summary">Connect Nextcloud or Fastmail</summary>
@@ -123,9 +123,9 @@
           <button class="quiet" id="cd-choose">Choose lists</button>
           <button class="quiet" id="cd-disconnect">Disconnect</button>
         </div>
-        <p class="error" data-for="caldav"></p>
-        <p class="error" data-for="caldav-lists"></p>
-        <p class="error" data-for="caldav-disconnect"></p>
+        <p class="error" data-for="caldav" role="status"></p>
+        <p class="error" data-for="caldav-lists" role="status"></p>
+        <p class="error" data-for="caldav-disconnect" role="status"></p>
       </details>
       <details id="l-ha">
         <summary id="ha-summary">Connect Home Assistant</summary>
@@ -143,15 +143,15 @@
           <button class="quiet" id="ha-choose">Choose lists</button>
           <button class="quiet" id="ha-disconnect">Disconnect</button>
         </div>
-        <p class="error" data-for="homeassistant"></p>
-        <p class="error" data-for="homeassistant-lists"></p>
-        <p class="error" data-for="homeassistant-disconnect"></p>
+        <p class="error" data-for="homeassistant" role="status"></p>
+        <p class="error" data-for="homeassistant-lists" role="status"></p>
+        <p class="error" data-for="homeassistant-disconnect" role="status"></p>
       </details>
       <div id="l-picker" hidden>
         <p class="note">Choose the lists to show, in the order you want them.</p>
         <ul class="rows picks" id="l-projects"></ul>
         <button class="primary" id="l-save">Save lists</button>
-        <p class="error" data-for="lists"></p>
+        <p class="error" data-for="lists" role="status"></p>
       </div>
       <button class="quiet" id="l-choose" hidden>Choose lists</button>
     </section>
@@ -167,7 +167,7 @@
         <div class="chips" id="cd-yearly"><button class="chip" data-yearly="" aria-pressed="true">Just this once</button><button class="chip" data-yearly="1" aria-pressed="false">Every year</button></div>
         <div class="chips" id="cd-word"><button class="chip" data-word="sleeps" aria-pressed="true">Count in sleeps</button><button class="chip" data-word="days" aria-pressed="false">Count in days</button></div>
         <button class="primary" id="cd-add">Add countdown</button>
-        <p class="error" data-for="countdown-add"></p>
+        <p class="error" data-for="countdown-add" role="status"></p>
       </details>
     </section>
 
@@ -180,9 +180,14 @@
         <summary id="p-summary">Connect an album</summary>
         <label>iCloud shared album link<input id="p-link" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://www.icloud.com/sharedalbum/…"></label>
         <button class="primary" id="p-save">Save album</button>
-        <p class="error" data-for="photos"></p>
+        <p class="error" data-for="photos" role="status"></p>
         <div class="help"><p>In Photos, open a shared album, tap the people icon, turn on Public Website, then Share Link. New photos added to the album appear on the frame within fifteen minutes.</p></div>
       </details>
+    </section>
+
+    <section class="card" id="screen" hidden>
+      <h2 class="eyebrow">Screen time</h2>
+      <p class="note"><a href="/screen">Change screen time from this phone</a>, with the household PIN.</p>
     </section>
 
     <section class="card" id="frames">
@@ -195,7 +200,7 @@
         <label>The code on the screen<input id="f-code" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC-123" class="code"></label>
         <label>Where this frame is<input id="f-name" maxlength="60" autocomplete="off" placeholder="Kitchen"></label>
         <button class="primary" id="f-pair">Pair</button>
-        <p class="error" data-for="frame-pair"></p>
+        <p class="error" data-for="frame-pair" role="status"></p>
       </details>
     </section>
 
@@ -207,7 +212,7 @@
         <label>Four to eight digits<input id="pin-value" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off"></label>
         <button class="primary" id="pin-save">Save PIN</button>
         <button class="quiet" id="pin-remove" hidden>Remove the PIN</button>
-        <p class="error" data-for="pin"></p>
+        <p class="error" data-for="pin" role="status"></p>
       </details>
     </section>
 
@@ -220,7 +225,7 @@
         <p class="address" id="d-url"></p>
         <button class="quiet" id="d-share">Share</button>
       </div>
-      <p class="error" data-for="link"></p>
+      <p class="error" data-for="link" role="status"></p>
     </section>
   </main>
 
@@ -231,7 +236,7 @@
       <p class="note">On the frame, open Settings, tap “Manage from a phone” and enter your household PIN. Point this phone’s camera at the code it shows, or type the code here.</p>
       <label>The code on the frame<input id="claim-code" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC-123" class="code"></label>
       <button class="primary" id="claim-go">Continue</button>
-      <p class="error" data-for="claim"></p>
+      <p class="error" data-for="claim" role="status"></p>
     </section>
     <section class="card"><h2 class="eyebrow">Or by link</h2><p class="note">Open the setup link you were sent on this device, or ask someone who is already set up to add you from their “Who can change this”.</p></section>
   </main>

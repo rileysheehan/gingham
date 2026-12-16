@@ -17,7 +17,10 @@
               running, time's up (the timer stopped at zero), a day an older build let run over, Settings with Play the
               chime, nothing left, a new day, the server out of reach, the PIN pad with and without a household
               PIN, unlocked, a change with its Undo, and turning it on; then the ring's seconds: running at 30:00, 24:37,
-              0:42 and 1:04:37, time's up 1:12 ago, stopped at 24:37 and at 25, and unlocked while running. Its PIN is made up for the run and handed to the
+              0:42 and 1:04:37, time's up 1:12 ago, stopped at 24:37 and at 25, and unlocked while running; four minutes from
+              tomorrow, chosen and then pressed; and the phone's /screen page by day and by night: locked, not connected, no
+              household PIN, unlocked, a change chosen and pressed, a press refused because its day ended, and out of
+              reach. Its PIN is made up for the run and handed to the
               fixture server as a hash (FRAME_FIXTURE_PIN_HASH), so no PIN is ever written down.
               "moments" takes the wall's moments of the day instead of the set above (20 screenshots, --fixtures ignored):
               the evening handoff, the day line from dawn to night, the moon through a month (and south of the
@@ -130,14 +133,15 @@ async function wall(browser, {fixture, now, sky, name, setup, scheme = 'light', 
   } finally { await server.stop(); }
 }
 
-async function phone(browser, {fixture, pathname, name, scheme}) {
+async function phone(browser, {fixture, pathname, name, scheme, env, setup, fullPage = true}) {
   if (ONLY && !ONLY.test(name)) return;
-  const server = await fresh(fixture);
+  const server = await fresh(fixture, env);
   try {
     const ctx = await contextFor(browser, {viewport: {width: 390, height: 844}, deviceScaleFactor: 2, colorScheme: scheme, isMobile: true, hasTouch: true});
     const p = await ctx.newPage();
     await p.goto(server.base + pathname); await p.waitForTimeout(1500);
-    await shoot(p, name, true);
+    if (setup) { await setup(p); await p.waitForTimeout(600); }
+    await shoot(p, name, fullPage);
     await ctx.close();
   } finally { await server.stop(); }
 }
@@ -189,6 +193,28 @@ async function screenStates(browser) {
     for (const name of ['s3000', 's2437', 's0042', 's10437', 'sover', 'stop2437', 'stop25']) await shot('seconds-' + name, {fixture: 'screen-' + name, setup: tab});
     await shot('seconds-unlocked', {fixture: 'screen-s2437', setup: async p => { await tab(p); await unlock(p); }});
     await shot('setup', {fixture: 'stress', setup: async p => { await p.click('#settings-button'); await p.waitForTimeout(300); await p.click('#screen-open button'); for (const d of pin) await p.locator('#keypad .key', {hasText: d}).first().click(); await p.locator('#keypad .key', {hasText: 'OK'}).click(); await p.waitForTimeout(600); await p.fill('#screen-name', 'June'); }});
+    // Today or tomorrow, a minute at a time (MER-2435): four minutes from tomorrow chosen, then pressed, with its toast.
+    const fourFromTomorrow = async p => { await tab(p); await unlock(p); await clickText(p, '.screen-manage-panel button', 'Take away'); await clickText(p, '.screen-manage-panel button', 'Tomorrow'); for (let i = 0; i < 3; i++) await p.click('.screen-minutes .step >> nth=1'); };
+    // The one place the wall shows --bad: Turn off screen time, pressed once (MER-2909).
+    await shot('confirm-off', {fixture: 'screen', setup: async p => { await tab(p); await unlock(p); await p.click('.screen-off'); }});
+    await shot('tomorrow-compose', {fixture: 'screen', setup: fourFromTomorrow});
+    await shot('tomorrow-done', {fixture: 'screen', setup: async p => { await fourFromTomorrow(p); await p.click('.screen-manage-panel .screen-go'); }});
+  }
+  // The phone's own page (/screen), by day and by night, at 390 by 844.
+  for (const scheme of ['light', 'dark']) {
+    const shot = (name, extra) => phone(browser, {fixture: 'screen', pathname: '/screen', env, name: `screen-phone-${name}-${scheme}`, scheme, ...extra});
+    const unlockPhone = async p => { await p.fill('#pin', pin); await p.click('#unlock-go'); await p.waitForTimeout(500); };
+    const takeFour = async p => { await unlockPhone(p); await clickText(p, '#sign button', 'Take away'); await clickText(p, '#day button', 'Tomorrow'); await p.fill('#minutes', '4'); await p.locator('#minutes').blur(); };
+    await shot('locked');
+    await shot('unconnected', {setup: async p => { await p.route(/\/api\/rewards$/, r => r.fulfill({status: 401, json: {error: 'This frame is not set up yet.'}})); await p.reload(); await p.waitForTimeout(1200); }});
+    await shot('no-pin', {env: {}});
+    await shot('unlocked', {setup: unlockPhone});
+    await shot('compose', {setup: takeFour});
+    await shot('done', {fullPage: false, setup: async p => { await takeFour(p); await p.click('#go'); }});
+    // Pressed for a day that has just ended: the fixture's clock runs from 11:59:50 PM, and the press waits for midnight.
+    await shot('over', {fixture: 'screen-midnight', setup: async p => { await unlockPhone(p); await clickText(p, '#sign button', 'Take away'); await p.waitForTimeout(9000); await p.click('#go'); await p.waitForTimeout(800); }});
+    await shot('refused-pin', {setup: async p => { await p.fill('#pin', '1111'); await p.click('#unlock-go'); await p.waitForTimeout(500); }});
+    await shot('offline', {setup: async p => { await p.route(/\/api\/rewards$/, r => r.abort()); await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); }});
   }
 }
 
@@ -216,6 +242,9 @@ async function screenStates(browser) {
     for (const scheme of ['light', 'dark'])
       for (const [page, pathname] of [['setup', '/setup'], ['lists', '/lists'], ['admin', '/admin'], ['photos', '/photos'], ['google-return', '/oauth/google?state=none']])
         await phone(browser, {fixture: first, pathname, name: `phone-${page}-${scheme}`, scheme});
+    // A code /setup refuses, with its error line (MER-2909).
+    for (const scheme of ['light', 'dark'])
+      await phone(browser, {fixture: first, pathname: '/setup', name: `phone-setup-refused-${scheme}`, scheme, fullPage: false, setup: async p => { await p.fill('#claim-code', 'ABC123'); await p.click('#claim-go'); await p.waitForTimeout(400); }});
   } finally { await browser.close(); stopAll(); }
   console.log(`${taken.length} screenshots in ${OUT}`);
 })().catch(e => { console.error(e); stopAll(); process.exit(1); });

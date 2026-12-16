@@ -86,10 +86,21 @@
     $('added-card').hidden = !added.length;
     var grid = $('grid'); grid.textContent = '';
     added.forEach(function (p) {
-      var cell = el('button', 'thumb'); cell.type = 'button'; cell.style.backgroundImage = 'url("' + p.url + '")'; cell.setAttribute('aria-label', 'Photo from ' + p.taken + '. Press to remove');
+      var cell = el('button', 'thumb'), name = p.taken ? 'Photo from ' + p.taken : 'Photo';
+      cell.type = 'button'; cell.style.backgroundImage = 'url("' + p.url + '")';
+      function reset() { cell.classList.remove('armed'); cell.textContent = ''; cell.setAttribute('aria-label', name + '. Press to remove'); }
+      function failed() { reset(); cell.disabled = false; cell.focus(); $('problem').textContent = 'Couldn’t remove that photo. Try again.'; }
+      reset();
       cell.onclick = function () {
-        if (!cell.classList.contains('armed')) { cell.classList.add('armed'); cell.appendChild(el('span', '', 'Remove?')); setTimeout(function () { cell.classList.remove('armed'); cell.textContent = ''; }, 4000); return; }
-        fetch('/api/photos/remove', { method: 'POST', headers: { 'X-Gingham': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ file: p.file }), credentials: 'same-origin' }).then(json).then(function () { toast('Removed'); load(); });
+        if (!cell.classList.contains('armed')) {
+          cell.classList.add('armed'); cell.appendChild(el('span', '', 'Remove?'));
+          cell.setAttribute('aria-label', 'Press again to remove this photo'); setTimeout(reset, 4000); return;
+        }
+        cell.disabled = true;
+        fetch('/api/photos/remove', { method: 'POST', headers: { 'X-Gingham': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ file: p.file }), credentials: 'same-origin' }).then(json).then(function (r) {
+          if (r.status !== 200) return failed();
+          $('problem').textContent = ''; toast('Removed'); $('add').focus({preventScroll:true}); load();
+        }, failed);
       };
       grid.appendChild(cell);
     });
@@ -97,7 +108,9 @@
   function load() {
     return fetch('/api/photos', { headers: headers, credentials: 'same-origin' }).then(json).then(function (r) {
       if (r.status === 401 || r.status === 403) { $('app').hidden = true; $('locked').hidden = false; return; }
-      $('app').hidden = false; render(r.data);
+      $('app').hidden = false;
+      if (r.status !== 200) { $('problem').textContent = 'Can’t refresh photos right now.'; return; }
+      render(r.data);
     }, function () { $('app').hidden = false; $('problem').textContent = 'Can’t reach the server.'; });
   }
   fetch('/api/household', { credentials: 'same-origin' }).then(json).then(function (r) { if (r.status === 200 && r.data.name) { $('household').textContent = r.data.name; document.title = r.data.name + ' · Photos'; } }, function () {});

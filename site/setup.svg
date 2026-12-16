@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 252" fill="none">
+ <defs>
+  <pattern id="check" width="26" height="26" patternUnits="userSpaceOnUse"><path fill="#fff2d1" d="M0 0h26v26H0z"/><path fill="#ff9d16" fill-opacity=".51" d="M0 0h13v26H0z"/><path fill="#ff9d16" fill-opacity=".51" d="M0 0h26v13H0z"/></pattern>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#6cadde"/><stop offset=".8" stop-color="#ffdcbd"/></linearGradient>
+ </defs>
+ <ellipse cx="218" cy="219" rx="204" ry="18" fill="#061625" opacity=".38"/>
+ <path d="M17 190h335l67 25-318 15z" fill="url(#check)"/>
+ <g transform="translate(62 28) rotate(-4 130 80)">
+  <rect x="6" y="3" width="292" height="173" rx="13" fill="#03101b"/>
+  <rect width="292" height="173" rx="13" fill="#152330" stroke="#7193a0" stroke-width="2"/>
+  <rect x="10" y="10" width="272" height="153" rx="6" fill="url(#sky)"/>
+  <rect x="96" y="10" width="186" height="153" rx="4" fill="#ecf1f4"/>
+  <rect x="105" y="34" width="167" height="117" rx="7" fill="white"/>
+  <g stroke="#294257" stroke-width="5" stroke-linecap="round"><path d="M20 26h45M20 40h30M107 23h46M20 108h53M20 120h37"/></g>
+  <circle cx="41" cy="74" r="15" fill="#fff4bc"/>
+  <path d="M42 91q-10-1-6-11t14-5q7-15 17-6t4 13q12 6 2 10Z" fill="#fff"/>
+  <path d="M133 34v117m27-117v117m28-117v117m28-117v117m28-117v117" stroke="#ccd5de"/>
+  <path d="M114 52v22m57-21v16m0 7v15m56-41v15" stroke="#f07c46" stroke-width="5"/><path d="M142 52v39m57-37v16" stroke="#4ca18c" stroke-width="5"/>
+ </g>
+ <g transform="translate(324 71) rotate(9 40 80)">
+  <rect x="4" width="81" height="155" rx="14" fill="#071629" stroke="#718295" stroke-width="2"/>
+  <rect x="9" y="6" width="71" height="143" rx="10" fill="#fff6d9"/>
+  <rect x="29" y="8" width="30" height="7" fill="#071629" rx="4"/>
+  <rect x="25" y="50" width="39" height="39" fill="url(#check)" rx="7"/>
+  <path d="m32 69 10 10 16-19" stroke="#194c48" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+ </g>
+ <path d="M353 42q20-17 44-3m-37 10q14-11 29-2m-20 6q7-4 13-1" stroke="#ffcf66" stroke-width="5" stroke-linecap="round"/>
+</svg>

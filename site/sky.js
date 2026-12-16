@@ -1,16 +1,14 @@
-// The hero's sky, painted the way the wall paints its sky window. A copy of the product's own, from dist/app.js:
-//   SKY, the four skies                  (app.js, the "Sky" section, line 184)
-//   the keyframes around sunrise/sunset  (paintSky, line 206)
-//   the ink flip at luminance 0.22       (paintSky, line 223)
-//   hold(), easing each end to the ink   (paintSky, line 228)
-//   INK_NAVY, INK_CREAM, SKY_CONTRAST    (line 240)
+// The wall's sky window in the kitchen, painted the way the wall paints its own. A copy of the product's, from dist/app.js:
+//   SKY, the four skies                  (app.js, the "Sky" section)
+//   the keyframes around sunrise/sunset  (paintSky)
+//   the ink flip at luminance 0.22       (paintSky)
+//   hold(), easing each end to the ink   (paintSky)
+//   INK_NAVY, INK_CREAM, SKY_CONTRAST
 // test/site-sky.test.js reads both files and fails if any of these differ, so a change on the wall must be made here too.
 //
-// What the site cannot know, it does not pretend to (docs/PLAN.md, the site and the product stay in sync): it has no
-// forecast and no place, so it paints the product's own fallback day, sunrise 7 AM and sunset 7 PM, under a clear sky,
-// from the visitor's clock. In the dark scheme the sky is night at any hour, as the wall paints it when Appearance is
-// Dark. Loaded in <head>, so the first paint is already the right sky; without it the CSS defaults are the day and the
-// night. It repaints once a minute and never animates.
+// The kitchen's time scrub supplies the hour (script.js), and the Ashbys' sample day supplies the sun: up at 7:25 AM,
+// down at 7:04 PM. Without a sample sun this paints the product's own fallback day, sunrise 7 AM and sunset 7 PM.
+// Nothing here runs by itself: window.wallSky(date, night, sun) returns the colours and the page sets them.
 (function () {
   'use strict';
   var SKY = {
@@ -27,10 +25,12 @@
   }
   function contrast(a, b) { var x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
   function rgb(c) { return 'rgb(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ')'; }
-  function skyAt(d, night) {
+  function skyAt(d, night, given) {
     var min = 60000, base = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), t = d.getTime();
     // The product's day when it has no forecast yet (app.js sunTimes).
     var sun = { rise: base + 7 * 3600000, set: base + 19 * 3600000 };
+    // The sample day's sun, in minutes after midnight.
+    if (given) sun = { rise: base + given.rise * min, set: base + given.set * min };
     var frames = [
       [sun.rise - 70 * min, 'night'], [sun.rise - 10 * min, 'dawn'], [sun.rise + 75 * min, 'day'],
       [sun.set - 100 * min, 'day'], [sun.set - 5 * min, 'dusk'], [sun.set + 50 * min, 'night']
@@ -45,23 +45,8 @@
     function hold(c) { for (var k = 0; k < 40 && contrast(ink, c) < SKY_CONTRAST; k++) c = mix(c, away, 0.05); return c; }
     return { top: hold(top), bottom: hold(bottom), ink: ink, light: light };
   }
-  var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
-  var root = document.documentElement;
-  function paint() {
-    var now = new Date(), night = !!(dark && dark.matches), s = skyAt(now, night), st = root.style;
-    st.setProperty('--hero-top', rgb(s.top)); st.setProperty('--hero-bottom', rgb(s.bottom));
-    st.setProperty('--hero-ink', rgb(s.ink));
-    // Secondary words on the sky are the ink at 85%, never fainter: the wall's rule for its own secondary text.
-    st.setProperty('--hero-ink-2', 'rgba(' + s.ink.join(',') + ',.85)');
-    st.setProperty('--hero-line', 'rgba(' + s.ink.join(',') + ',.38)');
-    root.classList.toggle('sky-cream', !s.light);
-    // The browser's own bar takes the sky's top, so the header runs into it.
-    var bars = document.querySelectorAll('meta[name="theme-color"]');
-    for (var m = 0; m < bars.length; m++) bars[m].setAttribute('content', rgb(s.top));
-  }
-  paint();
-  document.addEventListener('DOMContentLoaded', paint);
-  function tick() { paint(); setTimeout(tick, 60000 - (Date.now() % 60000) + 50); }
-  setTimeout(tick, 60000 - (Date.now() % 60000) + 50);
-  if (dark && dark.addEventListener) dark.addEventListener('change', paint);
+  window.wallSky = function (d, night, sun) {
+    var s = skyAt(d, night, sun);
+    return { top: rgb(s.top), bottom: rgb(s.bottom), ink: rgb(s.ink), light: s.light };
+  };
 })();

@@ -179,14 +179,15 @@ function makeServer(fixture, overrides) {
     open(method, url) { this.method = method; this.url = url; }
     setRequestHeader() {}
     getResponseHeader(name) { return name === 'X-Frame-Version' ? server.version : null; }
-    send() { queue.push(this); }
+    send(body) { this.body = body; queue.push(this); }
   }
   function flush() {
     for (let rounds = 0; queue.length && rounds < 20; rounds++) {
       for (const xhr of queue.splice(0)) {
         // A POST is answered by an answer named 'POST /api/…' if the test gave one, and with an empty 200 otherwise. An
-        // answer carrying `__status` is sent with that status instead, and without it.
-        const route = (xhr.method === 'POST' ? 'POST ' : '') + xhr.url.split('?')[0], given = typeof answers[route] === 'function' ? answers[route]() : answers[route];
+        // answer carrying `__status` is sent with that status instead, and without it. An answer that is a function is
+        // handed the request's body, as JSON.
+        const route = (xhr.method === 'POST' ? 'POST ' : '') + xhr.url.split('?')[0], given = typeof answers[route] === 'function' ? answers[route](xhr.body ? JSON.parse(xhr.body) : undefined) : answers[route];
         let body = xhr.method === 'POST' ? given || {} : given, status = body ? 200 : 503;
         if (body && body.__status) { status = body.__status; body = {...body}; delete body.__status; }
         xhr.status = status;

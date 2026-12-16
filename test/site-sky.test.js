@@ -1,4 +1,5 @@
-// The site's hero is painted with the wall's own sky (site/sky.js, a copy of paintSky's values and rules in dist/app.js).
+// The site's mock of the wall paints its sky window with the wall's own sky (site/sky.js, a copy of paintSky's values and
+// rules in dist/app.js).
 // The site and the product stay in sync (docs/PLAN.md), so these fail the moment the two copies differ, and check that
 // every minute of the site's sky holds its words at the contrast the wall holds its own.
 const {test} = require('node:test');
@@ -36,32 +37,23 @@ test('The sky is blended, flipped and held by the wall\'s rules', () => {
   assert.match(site, /var sun = \{ rise: base \+ 7 \* 3600000, set: base \+ 19 \* 3600000 \};/);
 });
 
-// Loads site/sky.js once, as the page does, into one context with a clock the test sets, and makes it paint again the
-// way the page does: through its own once-a-minute tick, which it hands to setTimeout. One context per scheme, not one
-// per minute: creating and dropping thousands of vm contexts crashed Node itself (SIGSEGV, about one run in twelve).
-function sky(dark) {
-  const props = {}, RealDate = Date;
-  let at = new RealDate(2026, 9, 8).getTime(), tick = null;
-  class FixedDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } }
-  const document = {
-    documentElement: { style: { setProperty: (k, v) => { props[k] = v; } }, classList: { toggle() {} } },
-    getElementById: () => null, querySelectorAll: () => [], addEventListener() {}
-  };
-  const media = { matches: dark, addEventListener() {} };
-  vm.runInNewContext(site, { window: { matchMedia: () => media }, document, Date: FixedDate, setTimeout: fn => { tick = fn; } });
-  assert.equal(typeof tick, 'function', 'site/sky.js schedules its once-a-minute repaint');
+// Loads site/sky.js once, as the page does, and asks it for the sky at a minute of October 8, the Ashbys' Thursday: `dark`
+// is the wall's Appearance set to Dark, `sun` the sample day's sunrise and sunset in minutes (none: the product's fallback).
+function sky(dark, sun) {
+  const window = {};
+  vm.runInNewContext(site, { window, Date });
+  assert.equal(typeof window.wallSky, 'function', 'site/sky.js gives the page wallSky()');
   const rgb = s => s.match(/[\d.]+/g).slice(0, 3).map(Number);
   return minute => {
-    at = new RealDate(2026, 9, 8, 0, minute).getTime();
-    tick();
-    return { top: rgb(props['--hero-top']), bottom: rgb(props['--hero-bottom']), ink: rgb(props['--hero-ink']) };
+    const s = window.wallSky(new Date(2026, 9, 8, 0, minute), dark, sun);
+    return { top: rgb(s.top), bottom: rgb(s.bottom), ink: rgb(s.ink) };
   };
 }
 const lum = c => { const ch = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * ch(c[0]) + 0.7152 * ch(c[1]) + 0.0722 * ch(c[2]); };
 const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
-test('Every minute of the day, the hero\'s words hold on its sky', () => {
+test('Every minute of the day, the wall\'s words hold on its sky', () => {
   for (const dark of [false, true]) {
     const paint = sky(dark);
     for (let m = 0; m < 1440; m++) {
@@ -77,4 +69,17 @@ test('Every minute of the day, the hero\'s words hold on its sky', () => {
       }
     }
   }
+});
+
+// The kitchen's time scrub (site/script.js) paints the mock's sky window for its minute, under the sample day's sun: dawn
+// at 7 AM, day by noon, dusk through practice, night after the theme turns at sunset.
+test('The kitchen\'s Thursday, 7 AM to 8:30 PM, keeps the wall\'s 8:1 on its sky', () => {
+  const paint = sky(false, { rise: 445, set: 1144 });
+  for (let m = 420; m <= 1230; m++) {
+    const s = paint(m);
+    for (let i = 0; i <= 10; i++) assert.ok(ratio(s.ink, mix(s.top, s.bottom, i / 10)) >= 7.95, 'the ink at minute ' + m);
+  }
+  assert.deepEqual(paint(1230).ink, [253, 246, 238], 'night has cream ink');
+  assert.deepEqual(paint(720).ink, [11, 37, 69], 'noon has navy ink');
+  assert.match(fs.readFileSync(path.join(root, 'site/script.js'), 'utf8'), /window\.wallSky\(new Date\(2026,9,8,0,t\), false, \{rise:445, set:1144\}\)/);
 });

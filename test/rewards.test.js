@@ -394,3 +394,159 @@ test('A restart keeps a running timer, and forgets every manage token', async ()
     assert.equal((await post(s, '/api/rewards/adjust', {person: june, minutes: 5}, {token})).status, 403, 'the old token died with the old process');
   } finally { await s.stop(); }
 });
+
+// Today or tomorrow, to the minute (MER-2435). Each change names the date the page showed; only today and tomorrow in the
+// household's zone are taken, and one press is one entry however often it is sent.
+const persisted = start => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rewards-day-')), 'rewards.json'), clock = {t: at(start)};
+  return {file, clock, open: () => createRewards({file, now: () => clock.t, zone: () => CHICAGO})};
+};
+const key = n => 'press-' + String(n).padStart(4, '0');
+
+test('Four minutes off tomorrow leaves today as it is, and tomorrow starts with 26 when it comes', () => {
+  const {rewards, clock} = clocked('2026-11-14T19:10:00-06:00');
+  const id = made(rewards.person({name: 'June', allowance: 30}));
+  rewards.adjust(id, -5, null, 'g');
+  const view = rewards.adjust(id, -4, null, 'g', {day: '2026-11-15', key: key(1)});
+  assert.deepEqual([view.day, view.tomorrow, view.changed.day], ['2026-11-14', '2026-11-15', '2026-11-15']);
+  const e = june(view);
+  assert.deepEqual([e.adjusted, e.left, e.entries.length], [-5, 25 * 60, 1], 'today is untouched');
+  assert.deepEqual([e.tomorrow.day, e.tomorrow.allowance, e.tomorrow.adjusted, e.tomorrow.total], ['2026-11-15', 30, -4, 26]);
+  assert.deepEqual(e.tomorrow.entries.map(x => [x.kind, x.minutes]), [['adjust', -4]]);
+  clock.t = at('2026-11-15T00:00:00-06:00');
+  const sunday = june(rewards.read());
+  assert.deepEqual([sunday.allowance, sunday.adjusted, sunday.left], [30, -4, 26 * 60], 'midnight: Sunday begins with it');
+  assert.deepEqual([sunday.tomorrow.day, sunday.tomorrow.total, sunday.tomorrow.entries], ['2026-11-16', 30, []]);
+  // A press with Saturday's tomorrow, sent after midnight, is for Sunday, which is now today.
+  rewards.adjust(id, -1, null, 'g', {day: '2026-11-15', key: key(2)});
+  assert.deepEqual([june(rewards.read()).adjusted, june(rewards.read()).tomorrow.entries.length], [-5, 0]);
+});
+
+test('Yesterday is refused after midnight, and nothing is written; older days stay byte for byte', () => {
+  const {file, clock, open} = persisted('2026-11-13T18:00:00-06:00');
+  const id = made(open().person({name: 'June', allowance: 30}));
+  open().adjust(id, 10, 'chores', 'g');
+  clock.t = at('2026-11-14T23:59:30-06:00');
+  open().adjust(id, -2, null, 'g', {day: '2026-11-14', key: key(3)});
+  const friday = JSON.stringify(JSON.parse(fs.readFileSync(file, 'utf8')).people[0].days['2026-11-13']);
+  clock.t = at('2026-11-15T00:00:30-06:00');
+  const before = fs.readFileSync(file), mtime = fs.statSync(file).mtimeMs;
+  assert.throws(() => open().adjust(id, -1, null, 'g', {day: '2026-11-14', key: key(4)}), e => e.status === 409 && e.message === 'Saturday is over, so nothing changed.');
+  assert.throws(() => open().remove(id, 'x', 'g', '2026-11-14'), e => e.status === 409);
+  assert.throws(() => open().adjust(id, -1, null, 'g', {day: '2026-11-17'}), e => e.status === 409 && /Only today and tomorrow/.test(e.message));
+  for (const day of ['tomorrow', '2026-11-5', 15]) assert.throws(() => open().adjust(id, -1, null, 'g', {day}), e => e.status === 400, String(day));
+  assert.deepEqual([fs.readFileSync(file), fs.statSync(file).mtimeMs], [before, mtime], 'the file is not written');
+  open().adjust(id, -1, null, 'g', {day: '2026-11-15', key: key(5)});
+  const after = JSON.parse(fs.readFileSync(file, 'utf8')).people[0].days;
+  assert.equal(JSON.stringify(after['2026-11-13']), friday, 'Friday is as it was');
+  assert.deepEqual(after['2026-11-14'].entries.map(e => e.minutes), [-2]);
+});
+
+test('One press is one entry: the same key again, or five quick sends, add nothing more; two grown-ups make two', () => {
+  const {rewards} = clocked('2026-11-14T19:10:00-06:00');
+  const id = made(rewards.person({name: 'June', allowance: 30}));
+  const first = rewards.adjust(id, -1, null, 'phone', {day: '2026-11-15', key: key(6)});
+  for (let i = 0; i < 5; i++) {
+    const again = rewards.adjust(id, -1, null, 'phone', {day: '2026-11-15', key: key(6)});
+    assert.deepEqual([again.changed.entry, again.changed.repeat], [first.changed.entry, true]);
+  }
+  // A key names its press whichever day the retry says: it never makes a second entry anywhere.
+  assert.equal(rewards.adjust(id, -1, null, 'phone', {day: '2026-11-14', key: key(6)}).changed.entry, first.changed.entry);
+  assert.equal(june(rewards.read()).tomorrow.entries.length, 1);
+  assert.equal(june(rewards.read()).entries.length, 0);
+  rewards.adjust(id, -1, null, 'wall', {day: '2026-11-15', key: key(7)});
+  assert.deepEqual([june(rewards.read()).tomorrow.adjusted, june(rewards.read()).tomorrow.total], [-2, 28], 'two parents, one minute each');
+  assert.throws(() => rewards.adjust(id, -1, null, 'g', {key: 'short'}), e => e.status === 400);
+});
+
+test('A new daily allowance tonight is what tomorrow starts with, its entries kept; today keeps its own', () => {
+  const {rewards, clock} = clocked('2026-11-14T19:10:00-06:00');
+  const id = made(rewards.person({name: 'June', allowance: 30}));
+  rewards.adjust(id, -4, null, 'g', {day: '2026-11-15', key: key(8)});
+  rewards.person({id, allowance: 45});
+  let e = june(rewards.read());
+  assert.deepEqual([e.allowance, e.nextAllowance, e.tomorrow.allowance, e.tomorrow.total], [30, 45, 45, 41]);
+  clock.t = at('2026-11-15T08:00:00-06:00');
+  e = june(rewards.read());
+  assert.deepEqual([e.allowance, e.adjusted, e.left], [45, -4, 41 * 60]);
+});
+
+test('A tomorrow entry is removed and put back, and Undo is its removal', () => {
+  const {rewards} = clocked('2026-11-14T19:10:00-06:00');
+  const id = made(rewards.person({name: 'June', allowance: 30}));
+  const entry = rewards.adjust(id, -4, null, 'g', {day: '2026-11-15', key: key(9)}).changed.entry;
+  assert.throws(() => rewards.remove(id, entry, 'g'), e => e.status === 404, 'it is not in today\'s record');
+  let e = june(rewards.remove(id, entry, 'g', '2026-11-15'));
+  assert.deepEqual([e.tomorrow.adjusted, e.tomorrow.total, typeof e.tomorrow.entries[0].removed], [0, 30, 'number']);
+  e = june(rewards.restore(id, entry, 'g', '2026-11-15'));
+  assert.deepEqual([e.tomorrow.adjusted, e.tomorrow.entries[0].removed], [-4, undefined]);
+});
+
+test('A timer running at midnight is charged to the day it ran in, and tomorrow\'s entry waits for its own day', () => {
+  const {rewards, clock} = clocked('2026-11-14T23:40:00-06:00');
+  const id = made(rewards.person({name: 'June', allowance: 30}));
+  rewards.start(id, 'g');
+  rewards.adjust(id, -4, null, 'g', {day: '2026-11-15', key: key(10)});
+  let e = june(rewards.read());
+  assert.ok(e.timer, 'still running');
+  assert.deepEqual([e.adjusted, e.left], [0, 30 * 60]);
+  clock.t = at('2026-11-15T00:10:00-06:00');
+  e = june(rewards.read());
+  assert.deepEqual([e.timer, e.used, e.adjusted, e.left], [null, 0, -4, 26 * 60], 'Sunday: no timer, its own −4');
+  // Taken from today while a timer runs: the accepted behaviour, the end earlier.
+  rewards.start(id, 'g');
+  clock.t += 20 * 60000;
+  e = june(rewards.adjust(id, -10, null, 'g', {day: '2026-11-15', key: key(11)}));
+  assert.deepEqual([e.timer, e.used, e.left], [null, 20 * 60, (26 - 10 - 20) * 60], 'past zero, it stops at once, charged every second it ran');
+});
+
+test('The fall-back day in Chicago (1 November 2026): tomorrow is the right date on both sides of its 25 hours', () => {
+  const {rewards, clock} = clocked('2026-10-31T23:30:00-05:00');
+  const id = made(rewards.person({name: 'June', allowance: 30}));
+  assert.equal(rewards.read().tomorrow, '2026-11-01');
+  rewards.adjust(id, -4, null, 'g', {day: '2026-11-01', key: key(12)});
+  clock.t = at('2026-11-01T00:30:00-05:00');
+  assert.deepEqual([rewards.read().day, june(rewards.read()).adjusted], ['2026-11-01', -4]);
+  clock.t = at('2026-11-01T23:30:00-06:00');            // the 25th hour's day, still Sunday
+  assert.deepEqual([rewards.read().day, rewards.read().tomorrow], ['2026-11-01', '2026-11-02']);
+  rewards.adjust(id, 2, null, 'g', {day: '2026-11-02', key: key(13)});
+  clock.t = at('2026-11-02T00:00:00-06:00');
+  assert.deepEqual([rewards.read().day, june(rewards.read()).adjusted], ['2026-11-02', 2]);
+});
+
+test('A phone of the household changes screen time with the same PIN; an admin and another household are refused', async () => {
+  const data = makeData('frame-rewards-phone-');
+  for (const id of ['alpha', 'beta']) fs.writeFileSync(path.join(writeHousehold(data, id, {name: id}), 'credentials.json'), '{}');
+  const grants = createGrants({file: path.join(data, 'grants.json')});
+  const frame = grants.add({scope: 'frame', household: 'alpha', label: 'Kitchen'}).secret, phone = grants.add({scope: 'owner', household: 'alpha', label: 'Phone'}).secret;
+  const other = grants.add({scope: 'owner', household: 'beta', label: 'Theirs'}).secret, admin = grants.add({scope: 'admin', label: 'Laptop'}).secret;
+  const pin = madePin();
+  const s = await startServer({data, env: {FRAME_AUTH: 'required'}});
+  const call = async (pathname, as, body, token) => {
+    const r = await fetch(s.url + pathname, {method: body ? 'POST' : 'GET', headers: {cookie: 'frame=' + as, 'x-gingham': '1', ...(token ? {'x-gingham-manage': token} : {})}, ...(body ? {body: JSON.stringify(body)} : {})});
+    return {status: r.status, json: await r.json().catch(() => null)};
+  };
+  try {
+    assert.equal((await call('/api/setup/pin', phone, {pin})).status, 200);
+    const phoneToken = (await call('/api/rewards/unlock', phone, {pin})).json.token, frameToken = (await call('/api/rewards/unlock', frame, {pin})).json.token;
+    assert.ok(phoneToken && frameToken);
+    const june = (await call('/api/rewards/person', phone, {name: 'June', allowance: 30}, phoneToken)).json.people[0].id;
+    const {tomorrow} = (await call('/api/rewards', phone)).json;
+    // Both grown-ups take a minute from tomorrow at once, each with their own press: two entries, never one.
+    const both = await Promise.all([call('/api/rewards/adjust', phone, {person: june, minutes: -1, day: tomorrow, key: key(20)}, phoneToken), call('/api/rewards/adjust', frame, {person: june, minutes: -1, day: tomorrow, key: key(21)}, frameToken)]);
+    assert.deepEqual(both.map(r => r.status), [200, 200]);
+    const view = (await call('/api/rewards', frame)).json.people[0];
+    assert.deepEqual([view.tomorrow.adjusted, view.tomorrow.total, view.adjusted], [-2, 28, 0]);
+    assert.equal((await call('/api/rewards/adjust', phone, {person: june, minutes: -1, day: tomorrow, key: key(20)}, phoneToken)).json.people[0].tomorrow.adjusted, -2, 'a retry adds nothing');
+    assert.equal((await call('/api/rewards/adjust', phone, {person: june, minutes: -1, day: '2020-01-01'}, phoneToken)).status, 409);
+    // The phone's token is the phone's; and no other household and no admin gets in, PIN or not.
+    assert.equal((await call('/api/rewards/adjust', frame, {person: june, minutes: -1}, phoneToken)).status, 403);
+    for (const who of [other, admin]) {
+      const refused = await call('/api/rewards/unlock', who, {pin});
+      assert.ok([401, 403, 409].includes(refused.status) && !(refused.json && refused.json.token), 'refused: ' + refused.status);
+      assert.ok([401, 403, 404].includes((await call('/api/rewards/adjust', who, {person: june, minutes: -1}, phoneToken)).status));
+    }
+    assert.equal((await call('/api/rewards/unlock', admin, {pin})).status, 403, 'an admin is no household\'s frame or phone');
+    assert.equal((await call('/api/rewards', frame)).json.people[0].tomorrow.adjusted, -2, 'nothing they sent landed');
+  } finally { await s.stop(); }
+});
