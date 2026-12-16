@@ -27,6 +27,12 @@ test('Screen time is nowhere until someone has it, and then a tab with no count'
   assert.equal(w.$('screen-who').textContent, 'June');
 });
 
+test('A Screen time tab the dock shortens keeps its name', () => {
+  const w = load({now: '2026-09-23T17:40:00', overrides: {'/api/rewards': rewardsOf('screen')}});
+  assert.ok(tab(w).classes.includes('short'), 'the screen fixture is short of room');
+  assert.equal(tab(w).getAttribute('aria-label'), 'Screen time', 'its label is hidden, so the button carries the name');
+});
+
 test('The ring says what is left in Bricolage and in words, beside the day and its record', () => {
   const w = load({now: '2026-09-23T17:40:00', overrides: {'/api/rewards': rewardsOf('screen')}});
   open(w);
@@ -76,6 +82,9 @@ test('The PIN unlocks the grown-up’s controls; the token stays in the page and
   assert.equal(w.$('manage-dialog').hidden, true);
   assert.equal(w.$('screen-manage').textContent, 'Lock');
   assert.ok(w.$('screen-card').querySelector('.screen-manage-panel'));
+  const plus = () => w.$('screen-card').querySelectorAll('.screen-minutes .step')[1];
+  plus().focus(); plus().click();
+  assert.equal(w.document.activeElement, plus(), 'the next press still adds a minute');
   assert.equal(w.$('screen-card').querySelectorAll('.screen-row .quiet').length, 4, 'every entry can be removed');
   w.$('screen-card').querySelector('.screen-manage-panel .screen-go').click(); w.server.flush();
   assert.ok(sent.some(([url, name, value]) => url === '/api/rewards/adjust' && name === 'X-Gingham-Manage' && value === token));
@@ -167,40 +176,57 @@ test('At zero the timer is stopped: time’s up, when it stopped, nothing counte
   assert.equal(toastText(w), '', 'ten minutes ago: no chime and no toast');
 });
 
-test('Crossing zero here: time’s up at once, one ask of the server, one chime, and nothing counts on', () => {
-  const srv = serverFor('screen-s0042'), audio = audioStub();
+// Stop the fixture's remote timer, then start it at this frame with its 42 seconds left.
+function lastSeconds(audio) {
+  const srv = serverFor('screen-s0042'), read = srv.answers['/api/rewards'];
   let asked = 0;
-  const read = srv.answers['/api/rewards'];
   srv.answers['/api/rewards'] = () => { asked++; return read(); };
   const w = load({now: '2026-09-23T17:40:00', clock: CLOCK, audio, overrides: srv.answers});
   open(w);
-  const before = asked;
+  card(w, '.screen-go').click(); w.server.flush();
+  card(w, '.screen-go').click(); w.server.flush();
+  return {w, srv, reads: () => asked};
+}
+function expireHere(audio) {
+  const {w, srv} = lastSeconds(audio);
+  w.advance(42000); srv.move(42000); w.every('');
+  return w;
+}
+
+test('Crossing zero here: time’s up at once, one ask of the server, one chime, and nothing counts on', () => {
+  const audio = audioStub();
+  const {w, srv, reads} = lastSeconds(audio);
+  const before = reads();
   second(w, srv, 41);
   assert.equal(ring(w), '0:01left');
   assert.equal(audio.chimes(), 0);
   second(w, srv);
   assert.equal(ring(w), 'Time’s up');
-  assert.equal(asked - before, 1, 'one ask, for the server’s stop');
+  assert.equal(reads() - before, 1, 'one ask, for the server’s stop');
   assert.equal(audio.chimes(), 1, 'one chime');
+  assert.equal(w.$('stop-chime').hidden, false);
+  w.$('stop-chime').click();
+  assert.equal(w.$('stop-chime').hidden, true);
   assert.deepEqual(audio.tones.slice(0, 3).map(t => t[0]), [523.25, 659.25, 783.99], 'three rising tones');
   assert.equal(toastText(w), 'Time’s up for June');
   assert.equal(card(w, '.screen-line').textContent, 'Timer stopped at 5:40 PM');
   assert.equal(card(w, '.screen-go').disabled, true);
   second(w, srv, 90);
-  assert.deepEqual([ring(w), asked - before, audio.chimes()], ['Time’s up', 1, 1], 'and stays: no ask, no chime, no count');
+  assert.deepEqual([ring(w), reads() - before, audio.chimes()], ['Time’s up', 1, 1], 'and stays: no ask, no chime, no count');
   assert.ok(!/over/.test(w.$('screen-card').textContent));
   w.every('loadRewards');
   assert.equal(audio.chimes(), 1, 'the minute’s read of the same stop chimes nothing');
 });
 
-test('Loaded within two minutes of time’s up it chimes once; later, never', () => {
+test('A reload reports a recent stop without autoplay, and ignores an old stop', () => {
   const audio = audioStub();
   const w = load({now: '2026-09-23T17:40:00', clock: CLOCK, audio, overrides: {'/api/rewards': rewardsOf('screen-sover')}});
-  assert.equal(audio.chimes(), 1, 'stopped at 5:38:48, read at 5:40');
+  assert.equal(audio.made, 0);
+  assert.equal(toastText(w), 'Time’s up for June');
   open(w);
   assert.equal(ring(w), 'Time’s up');
   w.every('loadRewards'); second(w, null, 5);
-  assert.equal(audio.chimes(), 1, 'once');
+  assert.equal(audio.chimes(), 0, 'polling cannot start sound');
   const late = audioStub();
   load({now: '2026-09-23T17:40:00', audio: late, overrides: {'/api/rewards': rewardsOf('screen-over')}});
   assert.equal(late.chimes(), 0, 'stopped at 5:30: too long ago to ring for');
@@ -208,23 +234,21 @@ test('Loaded within two minutes of time’s up it chimes once; later, never', ()
 
 test('Without sound the timer still stops, and the toast says the frame couldn’t play its chime', async () => {
   // No Web Audio at all.
-  let w = load({now: '2026-09-23T17:40:00', clock: CLOCK, overrides: {'/api/rewards': rewardsOf('screen-sover')}});
-  open(w);
+  let w = expireHere();
   assert.equal(toastText(w), 'Time’s up. This frame couldn’t play its chime.');
   assert.equal(ring(w), 'Time’s up');
   // A context the browser keeps suspended, and one whose resume() fails.
   for (const resume of [ctx => Promise.resolve(), () => Promise.reject(Error('not allowed'))]) {
     const audio = audioStub({state: 'suspended', resume});
-    w = load({now: '2026-09-23T17:40:00', clock: CLOCK, audio, overrides: {'/api/rewards': rewardsOf('screen-sover')}});
+    w = expireHere(audio);
     await settle();
-    open(w);
     assert.equal(audio.chimes(), 0);
     assert.equal(toastText(w), 'Time’s up. This frame couldn’t play its chime.');
     assert.equal(card(w, '.screen-go').disabled, true, 'stopped all the same');
   }
   // A context that comes up when resumed plays.
   const audio = audioStub({state: 'suspended', resume: ctx => { ctx.state = 'running'; return Promise.resolve(); }});
-  w = load({now: '2026-09-23T17:40:00', clock: CLOCK, audio, overrides: {'/api/rewards': rewardsOf('screen-sover')}});
+  w = expireHere(audio);
   await settle();
   assert.equal(audio.chimes(), 1);
   assert.equal(toastText(w), 'Time’s up for June');
@@ -240,6 +264,10 @@ test('Settings plays the chime on request, once someone has screen time', () => 
   w.$('screen-chime').click();
   assert.equal(audio.chimes(), 1);
   assert.equal(toastText(w), '', 'the sound is the answer');
+  assert.equal(w.$('screen-chime').textContent, 'Stop chime');
+  w.$('screen-chime').click();
+  assert.equal(w.$('screen-chime').textContent, 'Play the chime');
+  assert.equal(audio.chimes(), 1, 'a second press stops the preview');
   w = load({now: '2026-09-23T17:40:00', overrides: {'/api/rewards': rewardsOf('screen')}});
   w.$('screen-chime').click();
   assert.equal(toastText(w), 'This frame couldn’t play its chime. Check that its sound is on.');
@@ -310,4 +338,115 @@ test('A reload in the middle of a minute shows the same second as the wall that 
   second(before, srv); second(after);
   assert.equal(ring(after), '24:06left');
   assert.equal(ring(before), '24:06left');
+});
+
+// Today or tomorrow, a minute at a time (MER-2435). Saturday 14 November at 7:10 PM in Chicago; the server is the real
+// rewards.js on its own clock, so the day the panel names and the date it sends are the server's.
+const SAT = '2026-11-14T19:10:00-06:00';
+function weekend() {
+  let t = Date.parse(SAT);
+  const r = createRewards({persist: false, now: () => t, zone: () => 'America/Chicago', initial: {people: [{id: 'june', name: 'June', on: true, allowance: 30, days: {'2026-11-14': {allowance: 30, entries: [{id: 'e1', at: '2026-11-14T22:05:00.000Z', kind: 'adjust', minutes: -5, by: 'g'}]}}}]}});
+  const sent = [], answer = out => ({...out, pinSet: true});
+  return {sent, move: ms => { t += ms; }, answers: {
+    '/api/rewards': () => answer(r.read()), 'POST /api/rewards/unlock': {token: 'T'.repeat(43), expiresIn: 120},
+    'POST /api/rewards/adjust': body => { sent.push(['adjust', body]); try { return answer(r.adjust(body.person, body.minutes, body.reason, 'wall', {day: body.day, key: body.key})); } catch (e) { return {__status: e.status, error: e.message}; } },
+    'POST /api/rewards/remove': body => { sent.push(['remove', body]); return answer(r.remove(body.person, body.entry, 'wall', body.day)); },
+    'POST /api/rewards/restore': body => { sent.push(['restore', body]); return answer(r.restore(body.person, body.entry, 'wall', body.day)); }
+  }};
+}
+const unlockWall = w => {
+  w.$('screen-manage').click();
+  const key = k => w.$('keypad').children.find(b => b.textContent === k);
+  for (const d of '2580') key(d).click();
+  key('OK').click(); w.server.flush();
+};
+const panel = w => card(w, '.screen-manage-panel');
+const press = (w, text) => { const b = panel(w).querySelectorAll('button').find(x => x.textContent === text); assert.ok(b, 'no button ' + text); b.click(); };
+const pressedIn = box => box.children.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent);
+
+test('Unlocked, the panel names tomorrow from the server, steps a minute at a time, and its button says the whole act', () => {
+  const srv = weekend(), w = load({now: '2026-11-14T19:10:00', clock: SAT, overrides: srv.answers});
+  open(w); unlockWall(w);
+  const [sign, day, presets] = panel(w).querySelectorAll('.choices');
+  assert.deepEqual(sign.children.map(b => b.textContent), ['Add', 'Take away']);
+  assert.deepEqual(day.children.map(b => b.textContent), ['Today', 'Tomorrow, Sun'], 'the server\'s tomorrow, not the frame\'s clock');
+  assert.deepEqual([pressedIn(day), presets.children.map(b => b.textContent), pressedIn(presets)], [['Today'], ['1', '5', '10', '15', '30'], ['1']], 'opens on Today and 1');
+  const minutes = () => panel(w).querySelector('.screen-minutes');
+  assert.deepEqual(minutes().querySelectorAll('.step').map(b => [b.getAttribute('aria-label'), b.disabled]), [['One minute less', true], ['One minute more', false]]);
+  assert.equal(card(w, '.screen-manage-panel .screen-go').textContent, 'Add 1 min today');
+  press(w, 'Take away'); press(w, 'Tomorrow, Sun');
+  for (let i = 0; i < 3; i++) minutes().querySelectorAll('.step')[1].click();
+  assert.equal(minutes().querySelector('.setting-value').textContent, '4 min');
+  assert.deepEqual(pressedIn(panel(w).querySelectorAll('.choices')[2]), [], 'no preset is 4');
+  press(w, '5');
+  assert.deepEqual(pressedIn(panel(w).querySelectorAll('.choices')[2]), ['5']);
+  minutes().querySelectorAll('.step')[0].click();
+  assert.equal(card(w, '.screen-manage-panel .screen-go').textContent, 'Take away 4 min from Sunday');
+  assert.equal(srv.sent.length, 0, 'the stepper and presets write nothing');
+  press(w, 'Add');
+  assert.equal(card(w, '.screen-manage-panel .screen-go').textContent, 'Add 4 min to Sunday');
+  press(w, 'Today');
+  assert.equal(card(w, '.screen-manage-panel .screen-go').textContent, 'Add 4 min today');
+});
+
+test('Four minutes from Sunday: one press, sent with Sunday\'s date and its own key; the line, the record, the toast and Undo', () => {
+  const srv = weekend(), w = load({now: '2026-11-14T19:10:00', clock: SAT, overrides: srv.answers});
+  open(w); unlockWall(w);
+  press(w, 'Take away'); press(w, 'Tomorrow, Sun'); press(w, '5');
+  panel(w).querySelector('.screen-minutes').querySelectorAll('.step')[0].click();
+  const go = () => card(w, '.screen-manage-panel .screen-go');
+  go().click();
+  assert.equal(go().disabled, true, 'it waits for the answer');
+  go().click();
+  w.server.flush();
+  assert.equal(srv.sent.length, 1, 'a second tap before the answer sends nothing');
+  const [, body] = srv.sent[0];
+  assert.deepEqual([body.person, body.minutes, body.day], ['june', -4, '2026-11-15']);
+  assert.match(body.key, /^[A-Za-z0-9_-]{8,40}$/);
+  assert.equal(go().disabled, false);
+  assert.equal(toastText(w), 'Took 4 min from June’s Sunday');
+  assert.equal(ring(w), '25min left', 'today is as it was');
+  assert.equal(card(w, '.screen-ahead').textContent, 'Sunday starts with 26 min');
+  assert.deepEqual(card(w, '.screen-record').querySelectorAll('.screen-row').map(r => r.textContent),
+    ['SunTaken awaySet tonight at 7:10 PM−4 minRemove', '4:05 PMTaken away−5 minRemove']);
+  w.$('toast-undo').click(); w.server.flush();
+  assert.deepEqual(srv.sent[1][0], 'remove');
+  assert.equal(srv.sent[1][1].day, '2026-11-15', 'Undo removes it from Sunday');
+  assert.equal(card(w, '.screen-ahead'), null, 'nothing is set for Sunday now');
+  assert.equal(card(w, '.screen-row').className, 'screen-row removed');
+  card(w, '.screen-row .quiet').click(); w.server.flush();
+  assert.deepEqual([srv.sent[2][0], srv.sent[2][1].day], ['restore', '2026-11-15']);
+  assert.equal(card(w, '.screen-ahead').textContent, 'Sunday starts with 26 min');
+  // A second press of the same choice is a new press, with a new key.
+  go().click(); w.server.flush();
+  assert.notEqual(srv.sent[3][1].key, body.key);
+  assert.equal(card(w, '.screen-ahead').textContent, 'Sunday starts with 22 min');
+});
+
+test('After midnight, Saturday\'s Sunday is refused once the page knows; a change set last night says so in today\'s record', () => {
+  const srv = weekend(), w = load({now: '2026-11-14T19:10:00', clock: SAT, overrides: srv.answers});
+  open(w); unlockWall(w);
+  press(w, 'Take away'); press(w, 'Tomorrow, Sun');
+  card(w, '.screen-manage-panel .screen-go').click(); w.server.flush();
+  assert.equal(toastText(w), 'Took 1 min from June’s Sunday');
+  srv.move(5 * 3600000);                                    // 12:10 AM Sunday on the server
+  press(w, 'Today');
+  const before = srv.sent.length;
+  // The panel still shows Saturday as today until the page hears otherwise: its press is refused, nothing lands on Sunday.
+  card(w, '.screen-manage-panel .screen-go').click(); w.server.flush();
+  assert.equal(srv.sent.length, before + 1);
+  assert.equal(srv.sent[before][1].day, '2026-11-14');
+  assert.equal(toastText(w), 'Saturday is over, so nothing changed.');
+  assert.deepEqual(panel(w).querySelectorAll('.choices')[1].children.map(b => b.textContent), ['Today', 'Tomorrow, Mon'], 'it asked again and moved on');
+  assert.equal(ring(w), '29min left', 'Sunday: 30, less the minute set last night');
+  assert.deepEqual(card(w, '.screen-record').querySelectorAll('.screen-row').map(r => r.textContent), ['7:10 PMTaken awaySet Saturday−1 minRemove']);
+});
+
+test('Each unlock opens on Today and one minute', () => {
+  const srv = weekend(), w = load({now: '2026-11-14T19:10:00', clock: SAT, overrides: srv.answers});
+  open(w); unlockWall(w);
+  press(w, 'Tomorrow, Sun'); press(w, '30');
+  w.$('screen-manage').click();                              // Lock
+  unlockWall(w);
+  assert.equal(card(w, '.screen-manage-panel .screen-go').textContent, 'Add 1 min today');
 });

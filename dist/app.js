@@ -237,7 +237,8 @@
     // lagged the sky, which starts brightening an hour before sunrise.)
     var dark = forced ? forced === 'night' || forced === 'dusk' : !light;
     document.body.className = dark ? 'theme-dark' : 'theme-light';
-    paintWeather(code, !light, dark);
+    if (weather || query.wx !== undefined) paintWeather(code, !light, dark);
+    else if (fxKind) { fxKind = ''; fxItems = []; $('sky-fx').textContent = ''; }
   }
   var INK_NAVY = [11, 37, 69], INK_CREAM = [253, 246, 238], SKY_CONTRAST = 8;
   function contrast(a, b) { var x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
@@ -246,7 +247,8 @@
   // Motion is a position computed from the clock once a second, never a CSS animation. Measured on the Frameo, whose
   // WebView composites on the CPU: smooth CSS drift cost 140% CPU, the same drift stepped by CSS 20%, this under 3%.
   // Rain stays still, since rain at one frame a second reads as flicker, and a storm has no lightning: a flash on a
-  // dark kitchen wall pulls the eye, which ambient motion must not. Rebuilt only when the weather changes.
+  // dark kitchen wall pulls the eye, which ambient motion must not. Rebuilt only when the weather changes, and cleared
+  // when there is no observation, so an outage never shows sunshine.
   // The clouds and the glow take their palette from the ink, not the clock: around sunset the ink is already cream while
   // the clock still says day, and white day clouds and the sun's glow behind cream ink fell to 1.4:1. Stars wait for dark.
   var fxKind = '', fxItems = [];
@@ -484,7 +486,14 @@
     // A compact row always has its time cell, so the agenda's titles line up in a column; in Today an empty one is hidden
     // (see untimedColumn).
     if (compact) el.className += ' compact';
-    if (meta || compact) body.appendChild(node('span', 'item-meta', meta));
+    if (meta || compact) {
+      // Keep the time in full ink. Give its explanation a quieter voice without changing what is read.
+      var split = inToday && item.countdown ? meta.indexOf(' · ') : -1;
+      var when = node('span', 'item-meta', split < 0 ? meta : meta.slice(0, split));
+      if (split >= 0) when.appendChild(node('span', 'qualifier', meta.slice(split)));
+      body.appendChild(when);
+    }
+    el.setAttribute('data-row', item.kind + ':' + (item.task || item.event).id);
     // The place trails the time in a span of its own, so Today can drop it whole when it would not fit (wholePlaces).
     if (place && meta) body.lastChild.appendChild(node('span', 'item-place', ' · ' + place));
     var text = item.kind === 'event' ? item.event.title : taskTitle(item.task);
@@ -546,11 +555,23 @@
     box.textContent = '';
     for (var i = 0; i < nodes.length; i++) box.appendChild(nodes[i]);
     if (!box.clientHeight && box.offsetParent !== null && nodes.length) { box.textContent = ''; return 0; }
-    if (!box.clientHeight || box.scrollHeight <= box.clientHeight + 2) return nodes.length;
+    if (!nodes.length || !box.clientHeight || box.scrollHeight <= box.clientHeight + 2) return nodes.length;
     var more = node(onMore ? 'button' : 'p', 'more'), shown = nodes.length;
     if (onMore) more.onclick = onMore;
     box.appendChild(more);
-    do { shown--; box.removeChild(nodes[shown]); more.textContent = (nodes.length - shown) + ' more'; } while (shown > 0 && box.scrollHeight > box.clientHeight + 2);
+    // Find the longest prefix that fits with the link. A packed day used to force a layout per hidden row.
+    function show(count) {
+      while (shown > count) box.removeChild(nodes[--shown]);
+      while (shown < count) box.insertBefore(nodes[shown++], more);
+      more.textContent = (nodes.length - shown) + ' more';
+    }
+    var low = 0, high = nodes.length - 1;
+    while (low < high) {
+      show(Math.ceil((low + high) / 2));
+      if (box.scrollHeight <= box.clientHeight + 2) low = shown;
+      else high = shown - 1;
+    }
+    show(low);
     return shown;
   }
   // Todoist titles may carry markdown links; show the words, not the syntax.
@@ -831,7 +852,10 @@
         if (serverName()) pairWords.appendChild(node('p', 'pair-host', serverName()));
         if (pairQr) note.appendChild(pairWords); else while (pairWords.firstChild) note.appendChild(pairWords.firstChild);
       }
-      else if (calProblem) note.appendChild(node('p', '', 'Trying again every minute'));
+      else if (calProblem) {
+        note.insertBefore(glyphNode(['M5 5h14a2 2 0 0 1 2 2v4M3 10V7a2 2 0 0 1 2-2M3 10h18M3 10v9a2 2 0 0 0 2 2h7M8 3v4m8-4v4', 'M16 15l5 5m0-5-5 5']), note.firstChild);
+        note.appendChild(node('p', '', 'Trying again every minute'));
+      }
       $('strip').textContent = ''; $('strip').appendChild(note); $('later').hidden = true;
       // A frame waiting to be paired is being set up, as the first run is, so it says the same; a month over a frame that has
       // no calendar yet named nothing it could show.
@@ -842,6 +866,7 @@
     $('month').textContent = monthSpan(first, last);
     for (var i = 0; i < STRIP_DAYS; i++) {
       var d = addDays(first, i), col = node('section', 'day' + (d.getDay() % 6 === 0 ? ' weekend' : ''));
+      if (page === 0 && i === 0) col.className += ' tomorrow-day';
       col.setAttribute('aria-label', DAYS[d.getDay()] + ', ' + MONTHS[d.getMonth()] + ' ' + d.getDate());
       // The weekday as an eyebrow over the date, as in Apple's calendar widget.
       var name = node('p', 'day-name');
@@ -856,6 +881,7 @@
     $('next').disabled = (page + 2) * STRIP_DAYS + 1 > WINDOW_DAYS;
     $('back-today').hidden = page === 0;
     fitLegend();
+    if (!busiest) strip.className += ' clear-week';
     renderLater(addDays(last, 1), busiest);
     // Fit the columns only now: the Later rows below take height from the week, so measuring earlier would overflow.
     columns.forEach(function (c) { fitItems(c.box, c.items.map(function (item) { return itemNode(item, false); }), function () { openDay(c.day); }); });
@@ -863,8 +889,8 @@
   // Past the strip, only what is actually planned, one line per distinct thing (a weekly event
   // shows its next occurrence, not four of them).
   function renderLater(from, busiest) {
-    var rows = [], seen = {}, windowEnd = parse(cal.to), room = busiest <= 3 ? 6 : busiest <= 5 ? 4 : 3;
-    cal.events.forEach(function (e) { var at = parse(e.start); if (at >= from) rows.push({ at: at, title: e.title, allDay: e.allDay, event: e }); });
+    var rows = [], seen = Object.create(null), windowEnd = parse(cal.to), room = busiest <= 3 ? 6 : busiest <= 5 ? 4 : 3;
+    cal.events.forEach(function (e) { var at = parse(e.start); if (at >= from && at < windowEnd) rows.push({ at: at, title: e.title, allDay: e.allDay, event: e }); });
     (tasks ? tasks.tasks : []).forEach(function (t) { if (t.due && parse(t.due) >= from && parse(t.due) < windowEnd) rows.push({ at: parse(t.due), title: taskTitle(t), allDay: !hasTime(t.due), task: t }); });
     rows.sort(function (a, b) { return a.at - b.at; });
     rows = rows.filter(function (r) { if (seen[r.title]) return false; seen[r.title] = true; return true; });
@@ -885,7 +911,7 @@
       box.appendChild(row);
     });
     var through = addDays(windowEnd, -1), until = MONTHS[through.getMonth()].slice(0, 3) + ' ' + through.getDate();
-    if (!rows.length) box.appendChild(node('p', 'later-note', 'Nothing else planned through ' + until));
+    if (!rows.length) box.appendChild(node('p', 'later-note', (busiest ? 'Nothing else planned through ' : 'Nothing planned through ') + until));
     else if (rows.length > room) box.appendChild(node('p', 'later-note', (rows.length - room) + ' more through ' + until));
   }
   /* ---------- Agenda ---------- */
@@ -923,6 +949,7 @@
     var d = block.day, el = node('section', 'agenda-day' + (d.getDay() % 6 === 0 ? ' weekend' : ''));
     var tomorrow = sameDay(d, addDays(startOfDay(now()), 1)), date = node('p', 'agenda-date');
     el.setAttribute('aria-label', DAYS[d.getDay()] + ', ' + MONTHS[d.getMonth()] + ' ' + d.getDate());
+    if (tomorrow) el.className += ' tomorrow-day';
     date.appendChild(node('b', '', String(d.getDate()))); date.appendChild(node('span', '', tomorrow ? 'Tomorrow' : DAYS[d.getDay()].slice(0, 3)));
     var rows = node('div', 'agenda-items');
     block.items.forEach(function (item) { rows.appendChild(itemNode(item, false, true, true)); });
@@ -931,6 +958,7 @@
   }
   function renderAgenda() {
     var box = $('agenda'), blocks = agendaBlocks();
+    if (page > 0 && agendaStarts[page] >= blocks.length) { page = 0; agendaStarts = [0]; }
     if (page > 0 && agendaStarts[page] === undefined) page = 0;
     // The card is as tall as its list, up to the room there is, so a quiet month is a short card on a calm page rather than
     // one line at the top of an empty slab. The room is measured from the view, not from the card.
@@ -1034,11 +1062,14 @@
   function openLegend() {
     var list = $('legend-list'); list.textContent = '';
     (cal ? cal.calendars : []).forEach(function (c) { var row = node('p', 'calendar-row', c.name), dot = node('i'); dot.style.backgroundColor = c.color; row.insertBefore(dot, row.firstChild); list.appendChild(row); });
-    $('legend-dialog').hidden = false; $('close-legend').focus();
+    $('legend-dialog').hidden = false; list.scrollTop = 0; $('close-legend').focus();
   }
-  function closeLegend() { $('legend-dialog').hidden = true; }
+  function closeLegend() {
+    if ($('legend-dialog').hidden) return;
+    $('legend-dialog').hidden = true; ($('legend').querySelector('.legend-more') || $('tab-calendar')).focus();
+  }
   function renderTabs() {
-    var tabs = $('tabs');
+    var tabs = $('tabs'), active = document.activeElement, focusTab = tabs.contains(active) && active.getAttribute('data-view'), scroll = tabs.scrollLeft;
     while (tabs.children.length > 1) tabs.removeChild(tabs.lastChild);
     $('tab-calendar').setAttribute('aria-pressed', String(mode === 'calendar'));
     var named = [];
@@ -1047,6 +1078,7 @@
       var style = listOf(project), b = node('button', 'list-tab'); b.appendChild(listMark(project)); b.appendChild(node('span', 'label', project));
       // A count is work to be done, so an empty list shows none; a screen reader still hears "Garage, 0 items".
       if (count) b.appendChild(node('b', '', String(count)));
+      b.setAttribute('data-view', 'list:' + project);
       b.setAttribute('aria-label', project + ', ' + count + (count === 1 ? ' item' : ' items'));
       b.setAttribute('aria-pressed', String(mode === 'list:' + project));
       b.onclick = function () { setMode(mode === 'list:' + project ? 'calendar' : 'list:' + project); };
@@ -1059,6 +1091,9 @@
     // Screen time is a view like a list, with its glyph and no count: a count is work to be done, and minutes left are not.
     if (screenPerson()) {
       var st = node('button', 'list-tab'); st.appendChild(glyphNode(TIMER_GLYPH)); st.appendChild(node('span', 'label', 'Screen time'));
+      // A short dock hides the label, so the tab keeps its name the way a list's does.
+      st.setAttribute('data-view', 'screen');
+      st.setAttribute('aria-label', 'Screen time');
       st.setAttribute('aria-pressed', String(mode === 'screen'));
       st.onclick = function () { setMode(mode === 'screen' ? 'calendar' : 'screen'); };
       tabs.appendChild(st);
@@ -1067,6 +1102,7 @@
     // Photos is a view like the lists, so it lives in the same row with its count.
     if (photos.length) {
       var p = node('button', '', 'Photos');
+      p.setAttribute('data-view', 'photos');
       p.setAttribute('aria-pressed', String(mode === 'photos'));
       p.onclick = function () { setMode(mode === 'photos' ? 'calendar' : 'photos'); };
       tabs.appendChild(p);
@@ -1083,17 +1119,37 @@
     shorten(0); shorten(1);
     if (tabs.scrollWidth > room) tabs.className = 'tabs tight';
     shorten(2);
+    tabs.scrollLeft = scroll || 0;
+    if (focusTab) {
+      var target = $('tab-calendar');
+      for (var j = 0; j < tabs.children.length; j++) if (tabs.children[j].getAttribute('data-view') === focusTab) target = tabs.children[j];
+      target.focus({preventScroll:true});
+      if (target.scrollIntoView && tabs.scrollWidth > tabs.clientWidth) {
+        target.scrollIntoView({block:'nearest', inline:'nearest'});
+      }
+    }
     clipTabs();
   }
   function clipTabs() { var tabs = $('tabs'); tabs.className = tabs.className.replace(/ ?clipped/g, '') + (tabs.scrollWidth - tabs.clientWidth - tabs.scrollLeft > 4 ? ' clipped' : ''); }
   function renderList() {
-    if (mode.indexOf('list:') !== 0 || !tasks) return;
-    var project = mode.slice(5), body = $('list-body'), groups = {}, order = [], style = listOf(project);
+    if (mode.indexOf('list:') !== 0) return;
+    $('list-add').hidden = !tasks || tasks.projects.indexOf(mode.slice(5)) < 0;
+    if ($('list-add').hidden) {
+      $('list-title').textContent = mode.slice(5); $('list-status').textContent = '';
+      var box = $('list-body'); box.textContent = ''; box.className = 'list-body empty';
+      box.appendChild(node('p', 'list-empty', tasks ? 'List not found' : tasksProblem ? 'Can’t reach the lists' : 'Loading the list…'));
+      return;
+    }
+    var project = mode.slice(5), body = $('list-body'), groups = Object.create(null), order = [], style = listOf(project);
+    var scroll = body.getAttribute('data-project') === project ? body.scrollTop : 0;
+    body.setAttribute('data-project', project);
     var items = tasks.tasks.filter(function (t) { return t.project === project; });
-    var heading = $('list-title'); heading.textContent = ''; heading.appendChild(listMark(project)); heading.appendChild(document.createTextNode(project));
+    var heading = $('list-title'); heading.textContent = ''; heading.appendChild(listMark(project)); heading.appendChild(node('span', 'list-name', project));
     // The subhead says what the list is for, from its Todoist description; a stale list says so instead. With no
     // description it says nothing: the empty circle on each row already says the row can be checked off.
-    $('list-status').textContent = tasksProblem || tasks.stale ? 'Can’t refresh this list. It is from ' + since(tasks.updatedAt) + '.' : listOf(project).description || '';
+    var problem = (tasks.problems || []).indexOf(project) >= 0;
+    $('list-status').textContent = tasksProblem || tasks.stale ? 'Can’t refresh this list. It is from ' + since(tasks.updatedAt) + '.' :
+      problem ? 'Can’t refresh this list. It may be out of date.' : style.description || '';
     body.textContent = ''; body.className = 'list-body' + (style.kid ? ' kid' : '');
     // The card scrolls; the columns inside it grow with the list, so nothing can end up in a column off to the side.
     var columns = node('div', 'list-columns');
@@ -1101,59 +1157,102 @@
     // Todoist's own order, grouped by its sections: a grocery list reads aisle by aisle.
     items.forEach(function (t) { var key = t.section || ''; if (!groups[key]) { groups[key] = []; order.push(key); } groups[key].push(t); });
     order.forEach(function (key) {
-      var group = node('div', key ? 'group named' : 'group'); if (key) group.appendChild(node('h3', '', key));
+      var group = node('div', key ? 'group named' : 'group');
+      if (key) {
+        var label = node('h3', '', key), count = groups[key].filter(function (t) { return !pending[t.id]; }).length;
+        if (count && order.length > 1) {
+          var remaining = node('span', 'remaining', String(count));
+          remaining.setAttribute('aria-label', count + ' left'); label.appendChild(remaining);
+        }
+        group.appendChild(label);
+      }
       groups[key].forEach(function (t) {
         var meta = [], due = t.due ? parse(t.due) : null;
-        if (due) meta.push((due < startOfDay(now()) ? 'Overdue since ' : '') + shortDay(due) + (hasTime(t.due) ? ' · ' + clockTime(due) : '') + (t.recurring ? ' · repeats' : ''));
+        var late = due && (due < startOfDay(now()) || (hasTime(t.due) && due < now()));
+        if (due) meta.push((late ? 'Overdue since ' : '') + shortDay(due) + (hasTime(t.due) ? ' · ' + clockTime(due) : '') + (t.recurring ? ' · repeats' : ''));
         if (t.labels) meta.push(t.labels);
         var el = itemNode({ kind: 'task', task: t, allDay: true, at: due, inList: true }, false);
+        if (late) el.className += ' overdue';
+        if (t.labels && !due) el.className += ' store';
         if (meta.length) el.lastChild.appendChild(node('span', 'item-meta', meta.join(' · ')));
         group.appendChild(el);
       });
       columns.appendChild(group);
     });
     if (!items.length) {
-      var empty = node('p', 'list-empty', 'Nothing on this list');
+      body.className += ' empty';
+      var empty = node('p', 'list-empty', problem ? 'Can’t load this list' : 'Nothing on this list');
+      if (!style.person) empty.insertBefore(listMark(project), empty.firstChild);
       // Said where it is needed and only while it is: how a picture gets onto a row of a young child's list.
-      if (style.kid) empty.appendChild(node('span', 'list-empty-hint', 'Start an item with an emoji, like “🦷 Brush teeth”, and it becomes the picture here.'));
+      if (style.kid && !problem) empty.appendChild(node('span', 'list-empty-hint', 'Start an item with an emoji, like “🦷 Brush teeth”, and it becomes the picture here.'));
       columns.appendChild(empty);
     }
     // One column reads best, so a list spreads into two, then three, only when it would otherwise scroll.
     if (body.scrollHeight > body.clientHeight + 2) columns.className = 'list-columns two';
     if (body.scrollHeight > body.clientHeight + 2) columns.className = 'list-columns three';
+    // Keep the child's larger targets. Tighten only after measuring three columns, never from a task count.
+    if (!style.kid && body.scrollHeight > body.clientHeight + 2) body.className += ' dense';
     // An item whose follower starts a new column ends that column, so it drops its divider too.
     var rows = columns.querySelectorAll('.item');
-    for (var r = 0; r < rows.length - 1; r++) if (rows[r + 1].offsetLeft > rows[r].offsetLeft + 2) rows[r].className += ' column-end';
+    var ends = [];
+    for (var r = 0; r < rows.length - 1; r++) if (rows[r + 1].offsetLeft > rows[r].offsetLeft + 2) ends.push(rows[r]);
+    ends.forEach(function (el) { el.className += ' column-end'; });
+    body.scrollTop = scroll;
     fadeIfScrolls(body);
   }
   // A scrolling list fades at the bottom until it has been scrolled to the end, so "there is more" is visible.
   function fadeIfScrolls(box) {
     var more = box.scrollHeight - box.clientHeight - box.scrollTop > 4;
+    if (more === /\bhas-more\b/.test(box.className)) return;
     box.className = box.className.replace(/ ?has-more/g, '') + (more ? ' has-more' : '');
   }
   function renderNotice() {
     var text = '';
     if (calProblem || (cal && cal.stale)) text = cal ? 'Can’t refresh the calendar. Showing it from ' + since(cal.updatedAt) + ' and retrying every minute.' : 'Can’t reach the calendar. Trying again every minute.';
     // With no calendar at all the card itself says so; the notice is for a calendar that is showing stale data.
-    $('notice').textContent = text; $('notice').hidden = !text || !cal || mode !== 'calendar';
+    if ($('notice').textContent !== text) $('notice').textContent = text;
+    $('notice').hidden = !text || !cal || mode !== 'calendar';
     // The notice lives with the week, and the frame rests on photos most of the day, so the left panel, which is the same
     // in every view, carries one quiet line as well: Today and its chores are exactly what an old answer gets wrong.
+    var partial = cal && (cal.problems || []).length, partialLists = tasks && (tasks.problems || []).length;
     var calOld = cal && (cal.stale || calProblem), listsOld = tasks && (tasks.stale || tasksProblem), stale = '';
     if (calOld || listsOld) stale = (calOld && listsOld ? 'Calendar and lists' : calOld ? 'Calendar' : 'Lists') + ' not updated since ' + since(calOld && listsOld ? Math.min(houseMs(cal.updatedAt), houseMs(tasks.updatedAt)) : calOld ? cal.updatedAt : tasks.updatedAt);
-    $('stale-line').textContent = stale; $('stale-line').hidden = !stale;
+    if (!stale && !unpaired && !firstRun) {
+      if (cal && tasksProblem && !tasks) stale = 'Can’t reach the lists';
+      if (!cal && calProblem && tasks && itemsFor(startOfDay(now()), true).length) stale = 'Can’t reach the calendar';
+      if (!stale && (partial || partialLists)) stale = partial && partialLists ? 'Some calendars and lists aren’t updating' :
+        partial ? 'Some calendars aren’t updating' : 'Some lists aren’t updating';
+    }
+    if ($('stale-line').textContent !== stale) $('stale-line').textContent = stale;
+    $('stale-line').hidden = !stale;
     var updated = function (at, stuck) { return 'Updated ' + since(at) + (stuck ? ', not updating now' : ''); };
-    $('status-calendar').textContent = cal ? updated(cal.updatedAt, cal.stale || calProblem) : 'Not loaded yet';
-    $('status-tasks').textContent = tasks ? updated(tasks.updatedAt, tasks.stale || tasksProblem) : 'Not loaded yet';
-    $('status-weather').textContent = weather ? 'Open-Meteo, updated ' + since(weather.fetchedAt) + (weather.stale ? ', not updating now' : '') : 'Not loaded yet';
-    $('status-photos').textContent = !photoInfo.configured ? 'No album connected' : !photos.length ? 'The album is empty' : photos.length + ' photos' + (photoInfo.syncedAt ? ', updated ' + since(photoInfo.syncedAt) : '') + (photoInfo.error ? ', can’t reach the album now' : '');
+    $('status-calendar').textContent = cal ? updated(cal.updatedAt, cal.stale || calProblem || partial) : calProblem ? 'Can’t reach the calendar' : 'Not loaded yet';
+    $('status-tasks').textContent = tasks ? updated(tasks.updatedAt, tasks.stale || tasksProblem || partialLists) : tasksProblem ? 'Can’t reach the lists' : 'Not loaded yet';
+    $('status-weather').textContent = weather ? 'Open-Meteo, updated ' + since(weather.fetchedAt) + (weather.stale ? ', not updating now' : '') : weatherProblem ? 'Can’t reach the forecast' : 'Not loaded yet';
+    $('status-photos').textContent = photosProblem || photoInfo.error ? 'Can’t refresh photos' : !photoInfo.configured ? 'No album connected' : !photos.length ? 'The album is empty' : photos.length + (photos.length === 1 ? ' photo' : ' photos') + (photoInfo.syncedAt ? ', updated ' + since(photoInfo.syncedAt) : '');
   }
-  function render() { paintSky(); renderNow(); renderToday(); renderLegend(); renderRail(); renderStrip(); renderTabs(); renderList(); renderScreen(); renderNotice(); if (sheetDay && !$('day-dialog').hidden) fillDay(); }
+  // A warning takes space on both sides. Reserve it before fitting whole rows, even on the first failed poll.
+  function render() {
+    var active = document.activeElement, key = active && active.getAttribute('data-row');
+    var region = key && ['list-body','today-list','tomorrow-list','strip','agenda'].filter(function (id) { return $(id).contains(active); })[0];
+    var index = region && Array.prototype.indexOf.call($(region).querySelectorAll('.item'), active);
+    paintSky(); renderNow(); renderNotice(); renderToday(); renderLegend(); renderRail(); renderStrip(); renderTabs(); renderList(); renderScreen();
+    if (sheetDay && !$('day-dialog').hidden) fillDay();
+    if (region && !document.body.contains(active)) {
+      var rows = $(region).querySelectorAll('.item'), target = rows[Math.min(index, rows.length - 1)];
+      for (var i = 0; i < rows.length; i++) if (rows[i].getAttribute('data-row') === key) { target = rows[i]; break; }
+      if (target) target.focus({preventScroll:true});
+      else if (region === 'list-body') $('list-add').focus();
+    }
+    if (mode === 'settings') fadeIfScrolls(document.querySelector('.settings-card'));
+  }
 
   /* ---------- Modes ---------- */
   function setMode(next) {
     if (next === 'photos' && !photos.length) next = 'calendar';
     if (next === 'screen' && !screenPerson() && !manage) next = 'calendar';
     var leaving = mode;
+    if (leaving === 'settings' && leaving !== next && $('stop-chime').hidden) stopChime();
     mode = next;
     // Leaving screen time locks it: unlocked is for the grown-up standing at it, not for whoever comes next.
     if (leaving === 'screen' && mode !== 'screen') lockScreen();
@@ -1161,6 +1260,7 @@
     $('view-photos').hidden = mode !== 'photos'; $('view-settings').hidden = mode !== 'settings'; $('view-screen').hidden = mode !== 'screen';
     $('settings-button').setAttribute('aria-pressed', String(mode === 'settings'));
     if (mode === 'settings') { fadeIfScrolls(document.querySelector('.settings-card')); if (leaving !== 'settings') { loadUpdates(); pollInstall(); showUpdateIfDue(); } }
+    if (mode !== 'photos') document.body.removeAttribute('data-rest');
     if (mode === 'photos' && leaving !== 'photos') startSlides();
     if (mode !== 'photos' && leaving === 'photos') stopSlides();
     render();
@@ -1182,6 +1282,8 @@
     var groups = document.querySelectorAll('[data-setting]');
     for (var i = 0; i < groups.length; i++) (function (box) {
       var key = box.getAttribute('data-setting');
+      var focused = Array.prototype.indexOf.call(box.children, document.activeElement);
+      box.setAttribute('role', 'group'); box.setAttribute('aria-label', box.parentNode.firstChild.textContent);
       box.textContent = '';
       CHOICES[key].forEach(function (choice) {
         var b = node('button', '', typeof choice[1] === 'function' ? choice[1]() : choice[1]);
@@ -1189,6 +1291,7 @@
         b.onclick = function () { saveSetting(key, choice[0]); };
         box.appendChild(b);
       });
+      if (focused >= 0) box.children[focused].focus({preventScroll:true});
     })(groups[i]);
     renderRepair(); renderScreenSetting();
   }
@@ -1369,10 +1472,15 @@
   // timer is on, and says so. Time is the server's, so a frame with a wrong clock still counts right.
   var screen = null;          // /api/rewards: {day, now, people, pinSet}
   var screenAt = 0;           // Date.now() when it arrived; the server's time since is screen.now plus what has passed here
+  var screenSeq = 0;          // counts answers, so a second answer in the same millisecond is still drawn
   var screenProblem = false;  // the last ask failed: show what we had, said so, with its controls off
   var manage = null;          // {token} while a grown-up has screen time unlocked
   var screenUndo = null;      // {run, timer}: the Undo in the toast, for a screen time change
-  var manageChoice = { sign: 1, minutes: 10, reason: null }, setupAllowance = 30, confirmOff = null;
+  // A grown-up's change (MER-2435): add or take away, today or tomorrow, a minute at a time. Each unlock opens on Today and 1.
+  var manageChoice = { sign: 1, minutes: 1, day: 'today', reason: null }, setupAllowance = 30, confirmOff = null;
+  var CHANGE_PRESETS = [1, 5, 10, 15, 30], CHANGE_MAX = 240;
+  var adjusting = false;      // a change is on its way: its button waits for the answer
+  var pressed = null;         // {sig, key}: the last press whose answer never came, so pressing it again is the same press
   var screenName = null;      // the name being typed to turn it on, kept across a redraw
   var REASONS = { chores: 'Chores', reading: 'Reading', helping: 'Helping', other: 'Other' };
   var TIMER_GLYPH = ['M12 21a8 8 0 1 0 0-16a8 8 0 1 0 0 16z', 'M12 9v4l2.5 2', 'M10 2.5h4'];
@@ -1401,6 +1509,23 @@
     if (e.kind === 'earn') return 'Earned for ' + (REASONS[e.reason] || 'Other').toLowerCase();
     return e.minutes > 0 ? 'Added' : 'Taken away';
   }
+  // A date the server named ('2026-11-15') as its weekday: the server's date, never the frame's clock.
+  function weekdayOf(date) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(date || ''); return m ? DAYS[new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], 12)).getUTCDay()] : ''; }
+  function houseDay(ms) { var d = houseTime(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  // The whole act, said on its button: "Add 1 min today", "Take away 4 min from Sunday", "Add 5 min to Sunday".
+  function actText(sign, minutes, day) { return (sign > 0 ? 'Add ' : 'Take away ') + mins(minutes) + (day === 'today' ? ' today' : (sign > 0 ? ' to ' : ' from ') + weekdayOf(screen.tomorrow)); }
+  function tomorrowChanged(p) { return !!(p.tomorrow && p.tomorrow.entries.some(function (e) { return !e.removed; })); }
+  // One press, one change: a key made when the button is pressed, and sent again with the same press if its answer never
+  // came, so the server adds it once however many times it arrives.
+  function pressKey(sig) {
+    if (pressed && pressed.sig === sig) return pressed.key;
+    var key = 'w', c = window.crypto, parts = [];
+    if (c && c.getRandomValues) { var a = new Uint32Array(4); c.getRandomValues(a); for (var i = 0; i < 4; i++) parts.push(a[i]); }
+    else for (var j = 0; j < 4; j++) parts.push(Math.floor(Math.random() * 4294967296));
+    parts.forEach(function (n) { key += ('0000000' + n.toString(36)).slice(-7); });
+    pressed = { sig: sig, key: key };
+    return key;
+  }
   function entryAmount(e) { return e.kind === 'timer' ? (e.seconds < 30 ? 'under a minute' : MINUS + mins(Math.round(e.seconds / 60))) : signed(e.minutes); }
   function glyphNode(paths) {
     var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'glyph'); svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
@@ -1416,20 +1541,23 @@
   function applyRewards(data) {
     if (!data || !data.people) return;
     var hadTab = !!screenPerson();
-    screen = data; screenAt = Date.now(); screenProblem = false;
+    screen = data; screenAt = Date.now(); screenSeq++; screenProblem = false;
     heardTimeUp();
     if (mode === 'screen' && !screenPerson() && !manage) setMode('calendar');
     else { if (hadTab !== !!screenPerson()) renderTabs(); renderScreen(); renderScreenSetting(); }
   }
   // A change, with the manage token when it needs one. A 403 that says "locked" means the token is gone (two quiet minutes,
   // or the server restarted): the page forgets it too and says so.
-  function screenPost(action, body, done, guarded) {
+  // `after(status)` hears every answer first. A 409 may mean the day the page showed is over: what is true now is asked for.
+  function screenPost(action, body, done, guarded, after) {
     var headers = guarded && manage ? { 'X-Gingham-Manage': manage.token } : null;
     post('/api/rewards/' + action, body, function (status, data) {
+      if (after) after(status);
       if (status === 200) { applyRewards(data); if (done) done(data); return; }
       if (status === 403 && data.locked) { manage = null; renderScreen(); toast('Locked. Enter the household PIN to change screen time.', false); return; }
       toast(data.error || 'Can’t reach the frame’s server. Nothing changed.', false);
       if (status === 0) { screenProblem = true; renderScreen(); }
+      else if (status === 409) loadRewards();
     }, headers);
   }
   function screenToast(text, undoFn) {
@@ -1442,31 +1570,45 @@
   function dropScreenUndo() { if (screenUndo) { clearTimeout(screenUndo.timer); screenUndo = null; } }
 
   function startTimer(p) {
+    prepareAudio();
     screenPost('start', { person: p.id }, function (data) {
+      armChime(data, p.id);
       if (data.changed) screenToast('Timer on for ' + p.name, function () { screenPost('cancel-start', { person: p.id }); });
     });
   }
   function stopTimer(p) {
     screenPost('stop', { person: p.id }, function (data) {
       var entry = data.changed && data.changed.entry, made = entry && personIn(data, p.id).entries.filter(function (e) { return e.id === entry; })[0];
-      if (made) screenToast('Timer off. ' + usedText(made.seconds).replace(/^u/, 'U') + ' used', function () { screenPost('resume', { person: p.id, entry: entry }); });
+      if (made) screenToast('Timer off. ' + usedText(made.seconds).replace(/^u/, 'U') + ' used', function () { prepareAudio(); screenPost('resume', { person: p.id, entry: entry }, function (data) { armChime(data, p.id); }); });
     });
   }
   function personIn(data, id) { return data.people.filter(function (x) { return x.id === id; })[0] || { entries: [] }; }
-  function adjustTime(p) {
-    var minutes = manageChoice.sign * manageChoice.minutes, reason = manageChoice.sign > 0 ? manageChoice.reason : null;
-    screenPost('adjust', { person: p.id, minutes: minutes, reason: reason }, function (data) {
-      var entry = data.changed && data.changed.entry;
+  // `date` is the day the button said, as the server named it when the panel was drawn: a press that crosses midnight
+  // is refused if that day is over, and never moved to the next one.
+  function adjustTime(p, date) {
+    if (adjusting) return;
+    var minutes = manageChoice.sign * manageChoice.minutes, reason = manageChoice.sign > 0 ? manageChoice.reason : null, later = date !== screen.day ? weekdayOf(date) : '';
+    var key = pressKey(JSON.stringify([p.id, minutes, reason, date]));
+    adjusting = true; renderScreen();
+    screenPost('adjust', { person: p.id, minutes: minutes, reason: reason, day: date, key: key }, function (data) {
+      var changed = data.changed || {}, why = reason ? ' for ' + REASONS[reason].toLowerCase() : '';
       manageChoice.reason = null; renderScreen();
-      screenToast((minutes > 0 ? 'Added ' + mins(minutes) : 'Took away ' + mins(-minutes)) + (reason ? ' for ' + REASONS[reason].toLowerCase() : ''), entry && function () { screenPost('remove', { person: p.id, entry: entry }, null, true); });
+      var text = !later ? (minutes > 0 ? 'Added ' + mins(minutes) : 'Took away ' + mins(-minutes)) + why
+        : (minutes > 0 ? 'Added ' + mins(minutes) + ' to ' : 'Took ' + mins(-minutes) + ' from ') + p.name + '’s ' + later + why;
+      screenToast(text, changed.entry && function () { screenPost('remove', { person: p.id, entry: changed.entry, day: changed.day }, null, true); });
+    }, true, function (status) {
+      adjusting = false;
+      // Answered for sure, either way: the next press is a new one. No answer: pressing again resends this one.
+      if (status === 200 || (status >= 400 && status < 500)) pressed = null;
+      renderScreen();
+    });
+  }
+  function removeEntry(p, e, day) {
+    screenPost('remove', { person: p.id, entry: e.id, day: day }, function () {
+      screenToast('Removed ' + entryLabel(e).charAt(0).toLowerCase() + entryLabel(e).slice(1) + ', ' + entryAmount(e), function () { screenPost('restore', { person: p.id, entry: e.id, day: day }, null, true); });
     }, true);
   }
-  function removeEntry(p, e) {
-    screenPost('remove', { person: p.id, entry: e.id }, function () {
-      screenToast('Removed ' + entryLabel(e).charAt(0).toLowerCase() + entryLabel(e).slice(1) + ', ' + entryAmount(e), function () { screenPost('restore', { person: p.id, entry: e.id }, null, true); });
-    }, true);
-  }
-  function restoreEntry(p, e) { screenPost('restore', { person: p.id, entry: e.id }, function () { screenToast('Put back ' + entryAmount(e), null); }, true); }
+  function restoreEntry(p, e, day) { screenPost('restore', { person: p.id, entry: e.id, day: day }, function () { screenToast('Put back ' + entryAmount(e), null); }, true); }
   function setAllowance(p, value) {
     screenPost('person', { id: p.id, allowance: value }, function () { screenToast('From tomorrow, each day starts at ' + mins(value), null); }, true);
   }
@@ -1477,14 +1619,21 @@
     screenPost('person', body, function () { screenToast('Screen time is on', null); }, true);
   }
 
-  // Time's up, heard (MER-2089). The server stops the timer at zero whether or not anything plays; the chime is for the
-  // person in the room. This page chimes when it sees its timer reach zero, or when it loads within two minutes of a
-  // stop that time's up made. Each timer is chimed for once, by its start, and never one from before.
-  var chimed = {}, askedAt = null, UP_CHIME_MS = 120000;
+  // Start or Resume on this wall arms just that timer. A reload or another wall can report a stop silently.
+  var chimed = {}, askedAt = null, UP_CHIME_MS = 120000, armedSince = null;
+  function armChime(data, id) {
+    var person = personIn(data, id);
+    if (data.changed && person.timer) armedSince = person.timer.since;
+  }
   function timeUp(p, from) {
     if (chimed[from]) return;
     chimed[from] = true;
-    chime(function (played) { screenToast(played ? 'Time’s up for ' + p.name : 'Time’s up. This frame couldn’t play its chime.', null); });
+    if (from !== armedSince) { screenToast('Time’s up for ' + p.name, null); return; }
+    armedSince = null;
+    chime(function (played) {
+      screenToast(played ? 'Time’s up for ' + p.name : 'Time’s up. This frame couldn’t play its chime.', null);
+      $('stop-chime').hidden = !played;
+    });
   }
   // Once a second: a running timer at zero here is asked about once, so the server's stop arrives without a polling loop.
   function watchTimeUp() {
@@ -1503,17 +1652,41 @@
   // once it plays, and `done(false)` when this page can't make a sound: no Web Audio, a context the browser keeps
   // suspended (its resume() never settling is the same), or an error.
   var audio = null, CHIME = [523.25, 659.25, 783.99];
+  var tones = [], chimeReset, soundRequest = 0;
+  function prepareAudio() {
+    try {
+      var Context = window.AudioContext || window.webkitAudioContext;
+      if (!audio && Context) audio = new Context();
+      if (audio && audio.state === 'suspended' && audio.resume) {
+        var result = audio.resume(); if (result && result.catch) result.catch(function () {});
+      }
+    } catch (e) {} // The timer works without sound.
+  }
+  function stopChime() {
+    soundRequest++; clearTimeout(chimeReset);
+    tones.forEach(function (tone) { try { tone.stop(); } catch (e) {} });
+    tones = []; $('stop-chime').hidden = true; $('screen-chime').textContent = 'Play the chime';
+  }
   function chime(done) {
+    stopChime();
+    var request = soundRequest;
     var said = false, Context = window.AudioContext || window.webkitAudioContext;
-    function answer(played) { if (!said) { said = true; done(played); } }
+    function answer(played) {
+      if (said || request !== soundRequest) return;
+      said = true;
+      if (played) chimeReset = setTimeout(stopChime, 3150);
+      else stopChime();
+      done(played);
+    }
     function play() {
+      if (said || request !== soundRequest) return;
       try {
         var t0 = audio.currentTime + 0.05;
         for (var pass = 0; pass < 2; pass++) for (var i = 0; i < CHIME.length; i++) {
           var at = t0 + pass * 1.5 + i * 0.4, tone = audio.createOscillator(), gain = audio.createGain();
           tone.type = 'sine'; tone.frequency.value = CHIME[i];
           gain.gain.setValueAtTime(0.0001, at); gain.gain.exponentialRampToValueAtTime(0.25, at + 0.03); gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.7);
-          tone.connect(gain); gain.connect(audio.destination); tone.start(at); tone.stop(at + 0.75);
+          tone.connect(gain); gain.connect(audio.destination); tones.push(tone); tone.start(at); tone.stop(at + 0.75);
         }
         answer(true);
       } catch (e) { answer(false); }
@@ -1528,7 +1701,13 @@
       setTimeout(function chimeWait() { answer(false); }, 1500);
     } catch (e) { answer(false); }
   }
-  function testChime() { chime(function (played) { if (!played) toast('This frame couldn’t play its chime. Check that its sound is on.', false); }); }
+  function testChime() {
+    if (tones.length) { stopChime(); return; }
+    chime(function (played) {
+      if (played) $('screen-chime').textContent = 'Stop chime';
+      else toast('This frame couldn’t play its chime. Check that its sound is on.', false);
+    });
+  }
 
   // The household's PIN, on the keypad the phone's way in uses. With no PIN set, the wall says where to set one and offers
   // no other way in.
@@ -1539,15 +1718,18 @@
     if (screen && !screen.pinSet) {
       $('manage-title').textContent = 'No household PIN yet';
       $('manage-note').textContent = 'Set a household PIN on the setup page to manage screen time here.';
-      $('keypad').hidden = true; $('pin-dots').hidden = true;
+      $('keypad').hidden = true; $('pin-dots').hidden = true; $('close-manage').focus();
     }
   }
   function unlockScreen() {
     if (pinSoFar.length < 4) { $('manage-note').textContent = 'A PIN is at least four digits.'; return; }
+    var session = pinSession; pinWaiting = true; $('manage-note').textContent = 'Checking…';
     post('/api/rewards/unlock', { pin: pinSoFar }, function (status, data) {
+      if (session !== pinSession) return;
+      pinWaiting = false;
       pinSoFar = ''; drawPin();
       if (status !== 200 || !data.token) { $('manage-note').textContent = data.error || 'Can’t reach the frame’s server. Try again.'; return; }
-      manage = { token: data.token }; confirmOff = null;
+      manage = { token: data.token }; confirmOff = null; manageChoice.day = 'today'; manageChoice.minutes = 1;
       closeManage(); setMode('screen');
     });
   }
@@ -1639,30 +1821,47 @@
     });
     return dl;
   }
+  // Tomorrow's changes first, under its weekday ("Sun") and when they were set; then today's, newest first. A change set
+  // last night for today says so, since its time alone would read as today's.
   function recordNode(p, unlocked) {
-    var box = node('div', 'screen-record'), rows = [];
-    if (p.timer) rows.push({ running: true, from: p.timer.since });
-    p.entries.forEach(function (e) { rows.push(e); });
+    var box = node('div', 'screen-record'), rows = [], next = p.tomorrow ? p.tomorrow.entries : [];
+    next.forEach(function (e) { rows.push({ e: e, day: p.tomorrow.day }); });
+    if (p.timer) rows.push({ e: { running: true, from: p.timer.since } });
+    p.entries.forEach(function (e) { rows.push({ e: e, day: screen.day }); });
     if (!rows.length) { box.appendChild(node('p', 'screen-empty', 'Nothing yet today')); return box; }
-    rows.forEach(function (e) {
+    rows.forEach(function (r) {
+      var e = r.e, ahead = r.day && r.day !== screen.day, set = ahead || e.running || e.kind === 'timer' ? '' : houseDay(e.at);
       var row = node('div', 'screen-row' + (e.removed ? ' removed' : ''));
-      row.appendChild(node('span', 'when', clockTime(houseTime(e.kind === 'timer' || e.running ? e.from : e.at))));
+      row.appendChild(node('span', 'when', ahead ? weekdayOf(r.day).slice(0, 3) : clockTime(houseTime(e.kind === 'timer' || e.running ? e.from : e.at))));
       var what = node('span', 'what'); what.appendChild(node('span', 'label', e.running ? 'Timer' : entryLabel(e)));
       if (e.removed) what.appendChild(node('span', 'meta', 'Removed ' + clockTime(houseTime(e.removed))));
+      else if (ahead) what.appendChild(node('span', 'meta', 'Set ' + (houseTime(e.at).getHours() >= 17 ? 'tonight' : 'today') + ' at ' + clockTime(houseTime(e.at))));
+      else if (set && set !== screen.day) what.appendChild(node('span', 'meta', 'Set ' + weekdayOf(set)));
       row.appendChild(what);
       row.appendChild(node('span', 'amount', e.running ? 'running' : entryAmount(e)));
-      if (unlocked && !e.running) row.appendChild(screenButton('quiet', e.removed ? 'Put back' : 'Remove', function () { if (e.removed) restoreEntry(p, e); else removeEntry(p, e); }, screenProblem));
+      if (unlocked && !e.running) row.appendChild(screenButton('quiet', e.removed ? 'Put back' : 'Remove', function () { if (e.removed) restoreEntry(p, e, r.day); else removeEntry(p, e, r.day); }, screenProblem));
       box.appendChild(row);
     });
     return box;
   }
-  // Unlocked: add or take away, with an optional reason for time earned; the allowance days start with; and off.
+  // Unlocked: add or take away, today or tomorrow, any number of minutes from 1 to 240 (a stepper and presets, never a
+  // typed field: the wall raises no system keyboard), with an optional reason for time earned; the allowance days start
+  // with; and off. The stepper and presets change only this panel; the button is the one thing that writes.
   function manageNode(p) {
-    var box = node('div', 'screen-manage-panel'), off = screenProblem;
+    var box = node('div', 'screen-manage-panel'), off = screenProblem, date = manageChoice.day === 'tomorrow' ? screen.tomorrow : screen.day;
     box.appendChild(segmented([[1, 'Add'], [-1, 'Take away']], manageChoice.sign, function (v) { manageChoice.sign = v; if (v < 0) manageChoice.reason = null; }, off));
-    box.appendChild(segmented([[5, '5'], [10, '10'], [15, '15'], [30, '30']].map(function (c) { return [c[0], c[1] + ' min']; }), manageChoice.minutes, function (v) { manageChoice.minutes = v; }, off));
+    box.appendChild(segmented([['today', 'Today'], ['tomorrow', 'Tomorrow, ' + weekdayOf(screen.tomorrow).slice(0, 3)]], manageChoice.day, function (v) { manageChoice.day = v; }, off));
+    var amount = node('div', 'screen-daily screen-minutes');
+    amount.appendChild(node('p', '', 'Minutes'));
+    amount.appendChild(screenButton('step', MINUS, function () { manageChoice.minutes = Math.max(1, manageChoice.minutes - 1); renderScreen(); }, off || manageChoice.minutes <= 1)).setAttribute('aria-label', 'One minute less');
+    amount.appendChild(node('span', 'setting-value', mins(manageChoice.minutes)));
+    amount.appendChild(screenButton('step', '+', function () { manageChoice.minutes = Math.min(CHANGE_MAX, manageChoice.minutes + 1); renderScreen(); }, off || manageChoice.minutes >= CHANGE_MAX)).setAttribute('aria-label', 'One minute more');
+    box.appendChild(amount);
+    var presets = box.appendChild(segmented(CHANGE_PRESETS.map(function (n) { return [n, String(n)]; }), manageChoice.minutes, function (v) { manageChoice.minutes = v; }, off));
+    presets.className = 'choices presets'; presets.setAttribute('aria-label', 'Minutes');
     if (manageChoice.sign > 0) box.appendChild(segmented([['chores', 'Chores'], ['reading', 'Reading'], ['helping', 'Helping'], ['other', 'Other']], manageChoice.reason, function (v) { manageChoice.reason = manageChoice.reason === v ? null : v; }, off));
-    box.appendChild(screenButton('screen-go', (manageChoice.sign > 0 ? 'Add ' : 'Take away ') + mins(manageChoice.minutes), function () { adjustTime(p); }, off));
+    box.appendChild(screenButton('screen-go', actText(manageChoice.sign, manageChoice.minutes, manageChoice.day), function () { adjustTime(p, date); }, off || adjusting));
+    if (tomorrowChanged(p)) box.appendChild(node('p', 'screen-ahead', weekdayOf(p.tomorrow.day) + ' starts with ' + mins(Math.max(0, p.tomorrow.total))));
     var daily = node('div', 'screen-daily');
     daily.appendChild(node('p', '', 'Each day'));
     daily.appendChild(screenButton('step', MINUS, function () { setAllowance(p, p.nextAllowance - 5); }, off || p.nextAllowance <= 0)).setAttribute('aria-label', 'Five minutes less each day');
@@ -1712,16 +1911,25 @@
   function renderScreen(force) {
     if (mode !== 'screen') { screenShown = ''; ringParts = null; return; }
     var p = screenPerson(), card = $('screen-card'), now = p ? live(p) : null;
-    var key = JSON.stringify([screenAt, screenProblem, !!manage, manageChoice, setupAllowance, confirmOff, now && Math.floor(now.left / 60), !!(p && p.timer && now.left <= 0), now && Math.round(now.used / 60), prefs.clock]);
+    var key = JSON.stringify([screenSeq, screenProblem, !!manage, manageChoice, adjusting, setupAllowance, confirmOff, now && Math.floor(now.left / 60), !!(p && p.timer && now.left <= 0), now && Math.round(now.used / 60), prefs.clock]);
     $('screen-manage').textContent = manage ? 'Lock' : 'Manage';
     $('screen-manage').disabled = screenProblem && !manage;
     $('screen-note').textContent = screenProblem && screen ? 'Can’t reach the frame’s server. Showing the balance from ' + since(screen.now) + '.' : 'Counts only while the timer is on';
     if (!force && key === screenShown) { tickRing(p, now); return; }
     screenShown = key; ringParts = null;
+    // Repeated key presses on a stepper must stay on that stepper, even though its panel is rebuilt.
+    var active = document.activeElement, editing = screenName && screenName === active;
+    var at = card.contains(active) ? Array.prototype.indexOf.call(card.querySelectorAll('button'), active) : -1;
+    function restoreControl() {
+      if (editing && screenName) screenName.focus({preventScroll:true});
+      if (at < 0) return;
+      var b = card.querySelectorAll('button')[at];
+      if (b && !b.disabled && (b.getAttribute('aria-label') || b.textContent) === (active.getAttribute('aria-label') || active.textContent)) b.focus({preventScroll:true});
+    }
     var keepScroll = card.querySelector('.screen-record'), scroll = keepScroll ? keepScroll.scrollTop : 0, typed = screenName ? screenName.value : '';
     screenName = null;
     card.textContent = ''; card.className = 'screen-card';
-    if (!p) { if (manage) { card.className = 'screen-card hug'; card.appendChild(setupNode(typed)); } return; }
+    if (!p) { if (manage) { card.className = 'screen-card hug'; card.appendChild(setupNode(typed)); restoreControl(); } return; }
     var who = node('div', 'screen-person');
     var name = node('p', 'screen-who'); name.appendChild(screenMark(p.name)); name.appendChild(node('span', '', p.name)); who.appendChild(name);
     who.appendChild(ringNode(p, now));
@@ -1740,40 +1948,57 @@
     card.appendChild(side);
     record.scrollTop = scroll; fadeIfScrolls(record);
     record.addEventListener('scroll', function () { fadeIfScrolls(record); }, { passive: true });
+    restoreControl();
   }
   function renderScreenSetting() {
     var on = screen ? screen.people.filter(function (p) { return p.on; }) : [], box = $('screen-open');
+    var focused = box.contains(document.activeElement);
     $('screen-who').textContent = !screen ? 'Not loaded yet' : on.length ? on.map(function (p) { return p.name; }).join(', ') : 'Nobody yet';
     box.textContent = '';
     if (screen) box.appendChild(screenButton('', on.length ? 'Manage' : 'Set up', openScreenPin, screenProblem));
+    if (focused && box.firstChild) box.firstChild.focus({preventScroll:true});
     $('screen-chime-row').hidden = !on.length;
   }
 
   // Adding to a list at the wall, whichever kind of list it is. The dialog sits at the top of the screen so the
   // keyboard, which takes the bottom half of a wall display, never covers what is being typed; it stays open,
   // because a grocery list is rarely one thing.
+  var addSession = 0;
   function openAdd() {
     if (mode.indexOf('list:') !== 0) return;
+    addSession++; $('add-go').disabled = false; $('add-note').className = '';
     $('add-title').textContent = 'Add to ' + mode.slice(5); $('add-note').textContent = ''; $('add-input').value = '';
     $('add-dialog').hidden = false; $('add-input').focus();
   }
   function submitAdd() {
-    var title = $('add-input').value.replace(/^\s+|\s+$/g, ''); if (!title) return;
-    $('add-go').disabled = true;
+    var input = $('add-input'), value = input.value, title = value.trim(), session = addSession;
+    if (!title || $('add-go').disabled || $('add-dialog').hidden) return;
+    $('add-go').disabled = true; $('add-note').className = ''; $('add-note').textContent = 'Adding…';
     post('/api/tasks', { list: mode.slice(5), title: title }, function (status, data) {
+      if (status === 200) loadTasks();
+      if (session !== addSession) {
+        if (status !== 200) toast('Couldn’t add “' + title + '”', false);
+        return;
+      }
       $('add-go').disabled = false;
-      if (status !== 200) { $('add-note').textContent = data.error || 'Can’t add that right now. Try again.'; return; }
-      $('add-input').value = ''; $('add-note').textContent = 'Added “' + title + '”'; loadTasks(); $('add-input').focus();
+      if (status !== 200) { $('add-note').className = 'error'; $('add-note').textContent = data.error || 'Can’t add that right now. Try again.'; return; }
+      if (input.value === value) input.value = '';
+      $('add-note').textContent = 'Added “' + title + '”';
+      if (document.activeElement !== $('close-add')) input.focus();
     });
   }
-  function closeAdd() { $('add-dialog').hidden = true; if ($('add-input').blur) $('add-input').blur(); }
+  function closeAdd() {
+    if ($('add-dialog').hidden) return;
+    addSession++; $('add-dialog').hidden = true; $('list-add').focus();
+  }
   // The way back in. Someone standing at the frame, who knows the household's PIN, gets a code; the phone that types
   // it at /setup becomes one that can manage the household. The keypad is drawn here so that no system keyboard ever
   // slides up over a wall display.
-  var pinSoFar = '';
+  var pinSoFar = '', pinSession = 0, pinWaiting = false, pinOpener;
   function drawPin() { var dots = ''; for (var i = 0; i < pinSoFar.length; i++) dots += '●'; $('pin-dots').textContent = dots || ' '; }
   // The same keypad unlocks screen time (openScreenPin): `purpose` says which door OK knocks on.
   function openKeypad(purpose) {
+    pinSession++; pinWaiting = false; pinOpener = document.activeElement;
     pinSoFar = ''; drawPin();
     $('manage-eyebrow').textContent = 'Manage from a phone';
     $('manage-title').textContent = 'Enter the household PIN'; $('manage-note').textContent = 'Set on your household’s setup page.';
@@ -1781,7 +2006,9 @@
     var pad = $('keypad'); pad.textContent = '';
     ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'OK'].forEach(function (key) {
       var b = node('button', key === 'OK' ? 'key go' : 'key', key);
+      if (key === '⌫') b.setAttribute('aria-label', 'Delete last digit');
       b.onclick = function () {
+        if (pinWaiting) return;
         if (key === '⌫') pinSoFar = pinSoFar.slice(0, -1);
         else if (key === 'OK') { if (purpose === 'screen') unlockScreen(); else askForCode(); return; }
         else if (pinSoFar.length < 8) pinSoFar += key;
@@ -1789,16 +2016,19 @@
       };
       pad.appendChild(b);
     });
-    $('manage-dialog').hidden = false;
+    $('manage-dialog').hidden = false; pad.firstChild.focus();
   }
   function openManage() { openKeypad('phone'); }
   function askForCode() {
     if (pinSoFar.length < 4) { $('manage-note').textContent = 'A PIN is at least four digits.'; return; }
+    var session = pinSession; pinWaiting = true; $('manage-note').textContent = 'Checking…';
     post('/api/owner-code', { pin: pinSoFar }, function (status, data) {
+      if (session !== pinSession) return;
+      pinWaiting = false;
       pinSoFar = ''; drawPin();
       if (status !== 200) { $('manage-note').textContent = data.error || 'Can’t reach the server. Try again.'; return; }
       var at = phoneAddress(), qr = at.link ? qrNode(at.link + '/setup#code=' + String(data.code).replace(/-/g, ''), 'QR code that opens the setup page with this code') : null;
-      $('keypad').hidden = true; $('pin-dots').hidden = true;
+      $('keypad').hidden = true; $('pin-dots').hidden = true; $('close-manage').focus();
       $('manage-qr').textContent = ''; if (qr) $('manage-qr').appendChild(qr); $('manage-qr').hidden = !qr;
       $('manage-title').textContent = qr ? 'Point your phone’s camera at this code' : 'On your phone, open ' + bare(at.typed || location.origin) + '/setup';
       $('manage-note').textContent = qr ? 'It opens the setup page on your phone. It works once, for ten minutes.' : 'Enter this code there. It works once, for ten minutes.';
@@ -1806,20 +2036,29 @@
       $('manage-code').textContent = data.code; $('manage-code').hidden = false;
     });
   }
-  function closeManage() { $('manage-dialog').hidden = true; pinSoFar = ''; $('manage-code').textContent = ''; $('manage-qr').textContent = ''; }
+  function closeManage() {
+    if ($('manage-dialog').hidden) return;
+    pinSession++; $('manage-dialog').hidden = true; pinSoFar = ''; $('manage-code').textContent = ''; $('manage-qr').textContent = '';
+    if (pinOpener && document.body.contains(pinOpener)) pinOpener.focus();
+  }
   var shownView = prefs.calendarView, shownSize = prefs.textSize;
   function applyPrefs() {
     themeChoice = prefs.appearance;
     // Only a household with a play page gives up selecting the clock's digits (style.css, the hold below).
     var clock = document.querySelector('.clock');
-    if (clock) { if (playPage()) clock.setAttribute('data-play', ''); else if (clock.hasAttribute('data-play')) clock.removeAttribute('data-play'); }
+    if (clock && playPage()) {
+      clock.setAttribute('data-play', ''); clock.setAttribute('role','button'); clock.setAttribute('tabindex','0');
+      clock.setAttribute('aria-description','Hold Enter or Space for three seconds to open the play page');
+    } else if (clock && clock.hasAttribute('data-play')) {
+      ['data-play','role','tabindex','aria-description'].forEach(function (name) { clock.removeAttribute(name); });
+    }
     // A different view of the calendar starts again from tomorrow, and so does a different text size, since the agenda's
     // pages were found by laying it out at the old one.
     if (prefs.calendarView !== shownView || prefs.textSize !== shownSize) { shownView = prefs.calendarView; shownSize = prefs.textSize; page = 0; agendaStarts = [0]; }
     // Text size is one number in style.css (--ts), set on the root so every rule that reads it follows; the rows are
     // measured again by the render below, so Today, the days and the lists fit whole rows at the new size.
     document.documentElement.setAttribute('data-text', prefs.textSize);
-    if (mode === 'photos') restartSlideTimer();
+    if (mode === 'photos' && slideInterval !== prefs.photoEvery) restartSlideTimer();
     // Every time on the wall follows the clock setting, so a change redraws everything, not only the sky.
     $('mornings-note').textContent = 'Shows the calendar instead of photos from ' + clockTime(new Date(2000, 0, 1, 4)) + ' until the time you\u00a0pick.';
     renderSettings(); render();
@@ -1827,6 +2066,7 @@
   // A tap applies at once and saves in the background; if the server cannot be reached the choice is put back.
   function saveSetting(key, value) {
     var before = prefs[key];
+    if (before === value) return;
     prefs[key] = value; applyPrefs();
     var xhr = new XMLHttpRequest(), change = {}; change[key] = value;
     xhr.open('POST', '/api/settings'); xhr.timeout = 15000;
@@ -1845,7 +2085,7 @@
   }
 
   /* ---------- Checking things off ---------- */
-  // A tap marks the chore done at once but nothing is sent for six seconds, so Undo is a true undo
+  // A tap marks the chore done at once but nothing is sent for ten seconds, so Undo is a true undo
   // even for repeating chores (which Todoist cannot un-complete back to the same date).
   function toggleTask(task) {
     if (pending[task.id]) { if (undo && undo.task.id === task.id) cancelUndo(); return; }
@@ -1875,6 +2115,7 @@
   }
   var toastTimer = null;
   function toast(text, canUndo) {
+    if (!$('stop-chime').hidden) stopChime();
     $('toast-text').textContent = text; $('toast-undo').hidden = !canUndo; $('toast').hidden = false;
     clearTimeout(toastTimer); if (!canUndo) toastTimer = setTimeout(function () { $('toast').hidden = true; }, 6000);
   }
@@ -1886,16 +2127,26 @@
     else when = shortDay(start) + ', ' + clockTime(start) + ' to ' + (sameDay(start, end) ? '' : shortDay(end) + ', ') + clockTime(end);
     var label = $('event-calendar'), dot = node('i'); dot.style.backgroundColor = c.color; label.textContent = c.name; label.insertBefore(dot, label.firstChild);
     $('event-title').textContent = event.title; $('event-title').className = event.title.length > 60 ? 'long' : ''; $('event-time').textContent = when; $('event-location').textContent = event.location || '';
-    $('event-dialog').hidden = false; $('close-dialog').focus();
+    $('event-dialog').hidden = false;
+    var detail = $('event-dialog').querySelector('.dialog');
+    detail.scrollTop = 0;
+    if (detail.scrollHeight > detail.clientHeight) { detail.setAttribute('tabindex','0'); detail.focus(); }
+    else { detail.removeAttribute('tabindex'); $('close-dialog').focus(); }
   }
-  function closeEvent() { $('event-dialog').hidden = true; if (previousFocus && document.body.contains(previousFocus)) previousFocus.focus(); }
+  function closeEvent() {
+    if ($('event-dialog').hidden) return;
+    $('event-dialog').hidden = true;
+    if (previousFocus && document.body.contains(previousFocus)) previousFocus.focus();
+    else ($('day-dialog').hidden ? $('tab-calendar') : $('close-day')).focus();
+    previousFocus = null;
+  }
 
   /* ---------- Day sheet ---------- */
   // Everything on one day, reached from any "and N more". The sheet is drawn again on every render while it is open, so
   // a chore checked off in it shows its check, a second tap is a visible undo, and the minute's refresh reaches it too.
-  var sheetDay = null;
+  var sheetDay = null, sheetOpener = null;
   function openDay(day) {
-    sheetDay = day; fillDay();
+    sheetOpener = document.activeElement; sheetDay = day; fillDay();
     $('day-dialog').hidden = false; $('day-list').scrollTop = 0; fadeIfScrolls($('day-list')); $('close-day').focus();
   }
   function fillDay() {
@@ -1911,7 +2162,11 @@
     list.scrollTop = scroll; fadeIfScrolls(list);
     if (focused >= 0 && list.children[Math.min(focused, list.children.length - 1)]) list.children[Math.min(focused, list.children.length - 1)].focus();
   }
-  function closeDay() { $('day-dialog').hidden = true; sheetDay = null; }
+  function closeDay() {
+    if ($('day-dialog').hidden) return;
+    $('day-dialog').hidden = true; sheetDay = null;
+    (sheetOpener && document.body.contains(sheetOpener) ? sheetOpener : $('tab-calendar')).focus();
+  }
 
   /* ---------- Photos ---------- */
   // Photos is a view on the right like the calendar and the lists: the left panel stays, and so does the dock.
@@ -1931,26 +2186,65 @@
     if (d.getMonth() === today.getMonth() && d.getDate() === today.getDate() && d.getFullYear() < today.getFullYear()) return 'This day in ' + d.getFullYear();
     return MONTHS[d.getMonth()] + ' ' + d.getFullYear();
   }
-  // step 1 is the next photo (new from the shuffle once history runs out), -1 goes back through what was shown.
+  // A three-colour matte from a tiny sample. The same photograph is never composited a second time at wall size.
+  function photoMatte(img) {
+    try {
+      var tile = node('canvas'); tile.width = 12; tile.height = 9;
+      var ctx = tile.getContext('2d');
+      ctx.drawImage(img, 0, 0, 12, 9);
+      var pixels = ctx.getImageData(0, 0, 12, 9).data, stops = [];
+      for (var band = 0; band < 3; band++) {
+        var sum = [0, 0, 0];
+        for (var i = 0; i < 36; i++) for (var k = 0; k < 3; k++) sum[k] += pixels[4 * (36 * band + i) + k] / 36;
+        stops.push(rgb(sum));
+      }
+      return 'linear-gradient(' + stops.join(',') + ')';
+    } catch (e) { return 'none'; } // a surface-coloured surround if pixels are unavailable
+  }
+  var slideRequest = 0, slideInterval = 0, visiblePhoto = '';
   function showSlide(step) {
     if (!photos.length) return;
     var photo;
     if (step < 0) { if (slideAt <= 0) return; slideAt--; photo = slideSeen[slideAt]; }
     else if (slideAt < slideSeen.length - 1) { slideAt++; photo = slideSeen[slideAt]; }
     else { photo = draw(slideDeck); slideSeen.push(photo); if (slideSeen.length > 50) slideSeen.shift(); slideAt = slideSeen.length - 1; }
-    var loader = new Image();
+    var request = ++slideRequest, loader = new Image();
+    $('photo-prev').disabled = slideAt <= 0;
+    $('photo-error').hidden = true;
+    $('photo-card').setAttribute('aria-label', photos.length === 1 ? 'Family photo' : 'Next photo');
+    if (visiblePhoto === photo.url) return;
     loader.onload = function () {
+      if (request !== slideRequest) return;
       var back = slideFront === 'a' ? 'b' : 'a';
       $('slide-' + back).src = photo.url; $('slide-' + back).className = 'slide on'; $('slide-' + slideFront).className = 'slide';
-      $('slide-fill').style.backgroundImage = 'url("' + photo.url + '")'; slideFront = back;
-      $('photo-when').textContent = photoWhen(photo.taken);
-      $('photo-prev').disabled = slideAt <= 0;
+      $('slide-fill').style.backgroundImage = photoMatte(loader); slideFront = back;
+      visiblePhoto = photo.url; $('photo-when').textContent = photoWhen(photo.taken);
+    };
+    loader.onerror = function () {
+      if (request !== slideRequest) return;
+      if (visiblePhoto) {
+        slideSeen = slideSeen.filter(function (p) { return p.url !== photo.url; });
+        slideAt = slideSeen.map(function (p) { return p.url; }).lastIndexOf(visiblePhoto);
+        $('photo-prev').disabled = slideAt <= 0;
+        toast('Couldn’t load that photo', false); return;
+      }
+      $('photo-error').textContent = 'Can’t load this photo. Tap to try again.';
+      $('photo-error').hidden = false;
+      $('photo-card').disabled = false; $('photo-card').setAttribute('aria-label', 'Retry photo');
     };
     loader.src = photo.url;
   }
-  function restartSlideTimer() { clearInterval(slideTimer); slideTimer = setInterval(function () { showSlide(1); }, prefs.photoEvery * 1000); }
-  function startSlides() { showSlide(1); restartSlideTimer(); }
-  function stopSlides() { clearInterval(slideTimer); slideTimer = null; }
+  function restartSlideTimer() {
+    clearInterval(slideTimer); slideInterval = prefs.photoEvery;
+    if (photos.length > 1) slideTimer = setInterval(function () { showSlide(1); }, slideInterval * 1000);
+  }
+  function startSlides() {
+    var single = photos.length < 2;
+    $('photo-prev').hidden = $('photo-next').hidden = single;
+    $('photo-card').disabled = single;
+    showSlide(1); restartSlideTimer();
+  }
+  function stopSlides() { slideRequest++; clearInterval(slideTimer); slideTimer = null; }
 
   /* ---------- Data ---------- */
   function loadCalendar() {
@@ -1986,38 +2280,53 @@
   // Weather is asked for every fifteen minutes, which is too long to sit on an answer that was already old: after
   // a power cut the frame boots with no clock, nothing secure connects until the network sets it, and the first
   // answers come from what was kept. An old answer is tried again in a minute.
-  var weatherRetry = null;
+  var weatherRetry = null, weatherProblem = false, photosProblem = false;
   function loadWeather() {
     get('/api/weather', function (data) {
-      weather = data; render();
+      weatherProblem = false; weather = data; render();
       clearTimeout(weatherRetry); if (data.stale) weatherRetry = setTimeout(loadWeather, 60000);
-    }, function () { clearTimeout(weatherRetry); weatherRetry = setTimeout(loadWeather, 60000); });
+    }, function () {
+      if (weather) weather.stale = true;
+      weatherProblem = true; render();
+      clearTimeout(weatherRetry); weatherRetry = setTimeout(loadWeather, 60000);
+    });
   }
   function loadPhotos() {
     get('/api/photos', function (data) {
       var before = photos.map(function (p) { return p.url; }).join();
-      photos = data.photos || []; photoInfo = data;
+      photosProblem = false; photos = data.photos || []; photoInfo = data;
       if (photos.map(function (p) { return p.url; }).join() !== before) {
-        slideDeck.items = []; slideSeen = []; slideAt = -1;
+        slideRequest++; slideDeck.items = []; slideSeen = []; slideAt = -1;
+        if (!photos.some(function (p) { return p.url === visiblePhoto; })) {
+          visiblePhoto = ''; $('photo-when').textContent = ''; $('slide-fill').style.backgroundImage = '';
+          ['slide-a','slide-b'].forEach(function (id) { $(id).className = 'slide'; $(id).removeAttribute('src'); });
+        }
         if (mode === 'photos') { if (photos.length) startSlides(); else setMode('calendar'); }
       }
       renderTabs(); renderNotice();
-    }, function () {});
+    }, function () { photosProblem = true; renderNotice(); });
   }
 
   /* ---------- Wiring ---------- */
   $('tab-calendar').onclick = function () { setMode('calendar'); };
   $('photo-next').onclick = function () { showSlide(1); restartSlideTimer(); };
   $('photo-prev').onclick = function () { showSlide(-1); restartSlideTimer(); };
-  $('photo-card').onclick = function () { showSlide(1); restartSlideTimer(); };
+  $('photo-card').onclick = function () {
+    if (!$('photo-error').hidden) { slideAt--; startSlides(); return; }
+    if (photos.length > 1) $('photo-next').onclick();
+  };
   $('close-day').onclick = closeDay;
   $('day-dialog').onclick = function (e) { if (e.target === $('day-dialog')) closeDay(); };
-  $('previous').onclick = function () { if (page > 0) { page--; renderStrip(); } };
-  $('next').onclick = pageNext;
-  $('back-today').onclick = function () { page = 0; renderStrip(); };
+  function navigateCalendar(to) {
+    if (to === 'next') pageNext();
+    else if (page > 0) { page = to === 'today' ? 0 : page - 1; renderStrip(); }
+  }
+  $('previous').onclick = function () { navigateCalendar('previous'); };
+  $('next').onclick = function () { navigateCalendar('next'); };
+  $('back-today').onclick = function () { navigateCalendar('today'); };
   $('toast-undo').onclick = function () { if (undo) cancelUndo(); else if (screenUndo) screenUndo.run(); };
   $('screen-manage').onclick = function () { if (manage) lockScreen(); else openScreenPin(); };
-  $('screen-chime').onclick = testChime;
+  $('screen-chime').onclick = testChime; $('stop-chime').onclick = stopChime;
   $('close-dialog').onclick = closeEvent;
   $('close-legend').onclick = closeLegend;
   $('legend-dialog').onclick = function (e) { if (e.target === $('legend-dialog')) closeLegend(); };
@@ -2025,24 +2334,62 @@
   $('settings-button').onclick = function () { setMode(mode === 'settings' ? 'calendar' : 'settings'); };
   document.addEventListener('keydown', function (e) {
     lastTouch = Date.now();
-    if (e.key === 'Escape') { if (!$('event-dialog').hidden) closeEvent(); else if (!$('day-dialog').hidden) closeDay(); else if (!$('legend-dialog').hidden) closeLegend(); else if (mode !== 'calendar') setMode('calendar'); }
-    if (e.key === 'Tab' && !$('event-dialog').hidden) { e.preventDefault(); $('close-dialog').focus(); }
+    var modal = ['event-dialog','day-dialog','legend-dialog','add-dialog','manage-dialog'].filter(function (id) { return !$(id).hidden; })[0];
+    if (e.key === 'Escape') {
+      if (modal) { e.preventDefault(); ({'event-dialog':closeEvent,'day-dialog':closeDay,'legend-dialog':closeLegend,'add-dialog':closeAdd,'manage-dialog':closeManage})[modal](); }
+      else if (mode !== 'calendar') { setMode('calendar'); $('tab-calendar').focus(); }
+    }
+    if (e.key === 'Tab' && modal) {
+      var controls = Array.prototype.filter.call($(modal).querySelectorAll('button,input,[tabindex="0"]'), function (el) {
+        return !el.disabled && el.getClientRects().length;
+      });
+      var i = controls.indexOf(document.activeElement);
+      if (controls.length && (i < 0 || (e.shiftKey ? i === 0 : i === controls.length - 1))) {
+        e.preventDefault(); controls[e.shiftKey ? controls.length - 1 : 0].focus();
+      }
+    }
+    if (modal === 'manage-dialog' && !$('keypad').hidden && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var key = e.key === 'Backspace' ? 9 : e.key === '0' ? 10 : /^[1-9]$/.test(e.key) ? Number(e.key) - 1 : -1;
+      if (key >= 0) { e.preventDefault(); $('keypad').children[key].click(); $('keypad').lastChild.focus(); }
+    }
   });
 
-  // Horizontal swipes page the week and step through photos; vertical scrolling is left alone.
+  // A horizontal drag belongs to the page, not the button it began on. Leave vertical pans to the browser.
   function onSwipe(el, left, right) {
-    var start = null;
-    el.addEventListener('touchstart', function (e) { start = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
-    el.addEventListener('touchend', function (e) {
-      if (!start) return;
-      var dx = e.changedTouches[0].clientX - start.x, dy = e.changedTouches[0].clientY - start.y; start = null;
+    var start = null, blockClick = false;
+    function begin(x, y, id) { start = { x:x, y:y, id:id }; blockClick = false; }
+    function end(x, y, id) {
+      if (!start || start.id !== id) return;
+      var dx = x - start.x, dy = y - start.y; start = null;
       if (Math.abs(dx) < 90 || Math.abs(dx) < Math.abs(dy) * 2) return;
-      (dx < 0 ? left : right)();
-    }, { passive: true });
+      blockClick = true; (dx < 0 ? left : right)();
+    }
+    el.addEventListener('click', function (e) {
+      if (blockClick && e.detail) { e.preventDefault(); e.stopImmediatePropagation(); blockClick = false; }
+    }, true);
+    if (window.PointerEvent) {
+      el.addEventListener('pointerdown', function (e) {
+        if (!e.isPrimary || e.button !== 0) { start = null; return; }
+        begin(e.clientX, e.clientY, e.pointerId);
+        if (el === $('photo-card') && document.body.hasAttribute('data-rest')) { start = null; blockClick = true; }
+      });
+      el.addEventListener('pointermove', function (e) {
+        if (start && e.buttons && e.pointerId === start.id && Math.abs(e.clientX - start.x) > 16 &&
+            el.setPointerCapture && !(el.hasPointerCapture && el.hasPointerCapture(e.pointerId))) el.setPointerCapture(e.pointerId);
+      });
+      el.addEventListener('pointerup', function (e) { end(e.clientX, e.clientY, e.pointerId); });
+      el.addEventListener('pointercancel', function () { start = null; });
+    } else {
+      el.addEventListener('touchstart', function (e) { if (e.touches.length === 1) begin(e.touches[0].clientX, e.touches[0].clientY); else start = null; }, {passive:true});
+      el.addEventListener('touchend', function (e) { end(e.changedTouches[0].clientX, e.changedTouches[0].clientY); }, {passive:true});
+      el.addEventListener('touchcancel', function () { start = null; });
+    }
   }
-  onSwipe($('strip'), function () { $('next').onclick(); }, function () { $('previous').onclick(); });
-  onSwipe($('agenda'), function () { $('next').onclick(); }, function () { $('previous').onclick(); });
-  onSwipe($('photo-card'), function () { $('photo-next').onclick(); }, function () { $('photo-prev').onclick(); });
+  function laterDays() { if (cal && !$('next').disabled) $('next').click(); }
+  function earlierDays() { if (cal && !$('previous').disabled) $('previous').click(); }
+  onSwipe($('strip'), laterDays, earlierDays);
+  onSwipe($('agenda'), laterDays, earlierDays);
+  onSwipe($('photo-card'), function () { if (photos.length > 1) $('photo-next').click(); }, function () { if (photos.length > 1) $('photo-prev').click(); });
   // Anything that scrolls fades at the bottom until it has been scrolled to the end.
   $('tabs').addEventListener('scroll', clipTabs, { passive: true });
   [$('list-body'), $('day-list'), document.querySelector('.settings-card')].forEach(function (box) {
@@ -2051,7 +2398,7 @@
 
   $('manage-button').onclick = openManage; $('close-manage').onclick = closeManage;
   $('list-add').onclick = openAdd; $('add-go').onclick = submitAdd; $('close-add').onclick = closeAdd;
-  $('add-input').onkeydown = function (e) { if (e.keyCode === 13) submitAdd(); };
+  $('add-input').onkeydown = function (e) { if (!e.isComposing && (e.key === 'Enter' || e.keyCode === 13)) { e.preventDefault(); submitAdd(); } };
   // Pressing Add must not take focus from the box, or the keyboard drops between every item.
   $('add-go').onmousedown = function (e) { e.preventDefault(); };
   // The play page (DESIGN.md → "A play page, for one household"). A household whose settings.json names one can open
@@ -2080,6 +2427,12 @@
     location.assign(p.url);
   }
   var clockBox = document.querySelector('.clock');
+  clockBox.addEventListener('keydown', function (e) {
+    if (!playPage() || (e.key !== ' ' && e.key !== 'Enter')) return;
+    e.preventDefault(); if (!e.repeat) startPlayHold(0, 0);
+  });
+  clockBox.addEventListener('keyup', endPlayHold);
+  clockBox.addEventListener('blur', endPlayHold);
   clockBox.addEventListener('touchstart', function (e) { if (e.touches.length === 1) startPlayHold(e.touches[0].clientX, e.touches[0].clientY); else endPlayHold(); }, { passive: true });
   clockBox.addEventListener('touchmove', function (e) { if (e.touches.length !== 1) endPlayHold(); else movePlayHold(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
   clockBox.addEventListener('touchend', endPlayHold, { passive: true });
@@ -2091,7 +2444,12 @@
   // touch; a household with a play page is holding for something else.
   clockBox.addEventListener('contextmenu', function (e) { if (playPage()) e.preventDefault(); });
 
-  function touched() { lastTouch = Date.now(); }
+  function touched() {
+    lastTouch = Date.now();
+    if (document.body.hasAttribute('data-rest')) document.body.removeAttribute('data-rest');
+  }
+  document.addEventListener('pointerdown', touched, {passive:true});
+  document.addEventListener('wheel', touched, {passive:true});
   document.addEventListener('touchstart', touched, { passive: true }); document.addEventListener('mousedown', touched); document.addEventListener('keydown', touched);
 
   var lastMinute = -1;

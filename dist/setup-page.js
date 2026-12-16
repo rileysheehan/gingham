@@ -19,6 +19,43 @@
   function el(tag, cls, text) { var n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
   function toast(text) { var t = $('toast'); t.textContent = text; t.hidden = false; clearTimeout(toast.timer); toast.timer = setTimeout(function () { t.hidden = true; }, 3200); }
   function showError(action, message) { var p = document.querySelector('.error[data-for="' + action + '"]'); if (p) p.textContent = message || ''; }
+  // A button is off while its change is on its way, which drops the cursor to the page; once it is back on, so is the
+  // cursor (WCAG 2.4.3), unless the reader has already moved somewhere else. Says whether the cursor went back.
+  function enable(button) {
+    button.disabled = false;
+    var at = document.activeElement;
+    if (!at || at === document.body || at === button) { button.focus(); return true; }
+    return false;
+  }
+  // What the change then draws can take the button away again: a chip or a row is drawn afresh, a form folds once its
+  // countdown or list is made, a removed row is gone. The cursor follows, to the redrawn button with the same data-key,
+  // the summary of the folded form, the row that took the removed one's place (the one before, at the end of a list), or
+  // the first thing to press after a list left empty. A row is remembered by where it was before the change.
+  function place(button) {
+    var li = button.closest('li'), list = li && li.parentNode;
+    return { list: list, index: list ? Array.prototype.indexOf.call(list.children, li) : -1 };
+  }
+  // Inside a folded form only its summary can be pressed (Chrome still lays the rest out, so it has boxes but no cursor).
+  function pressable(n) {
+    if (!n || !n.isConnected || n.disabled || !n.getClientRects().length) return false;
+    for (var d = n.parentNode; d && d.tagName; d = d.parentNode) if (d.tagName === 'DETAILS' && !d.open && !(d === n.parentNode && n.tagName === 'SUMMARY')) return false;
+    return true;
+  }
+  function first(nodes) { for (var i = 0; i < nodes.length; i++) if (pressable(nodes[i])) return nodes[i]; return null; }
+  function keyed(key) { var all = document.querySelectorAll('[data-key]'); for (var i = 0; i < all.length; i++) if (all[i].getAttribute('data-key') === key) return all[i]; return null; }
+  function refocus(button, was) {
+    var at = document.activeElement;
+    if (at && at !== document.body && (at !== button || pressable(button))) return;
+    var key = button.getAttribute('data-key'), folded = button.isConnected && button.closest('details'), list = was.list, choices = [
+      key && keyed(key), button, folded && folded.querySelector('summary')];
+    if (list && !button.isConnected) {
+      var rows = list.children, row = rows[Math.min(was.index, rows.length - 1)];
+      choices.push(row && first(row.querySelectorAll('button')));
+      for (var n = list.nextElementSibling; n; n = n.nextElementSibling) choices.push(first(n.matches('button, summary') ? [n] : n.querySelectorAll('button, summary')));
+    }
+    var to = first(choices);
+    if (to) to.focus();
+  }
   function api(method, path, body) {
     return fetch('/api/setup' + path + (path.indexOf('?') < 0 ? query : query.replace('?', '&')), { method: method, headers: { 'X-Gingham': '1', 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (data) { return { status: r.status, data: data }; }); });
@@ -26,13 +63,15 @@
   // Every change is one POST; the answer carries the household as it now stands, so the page never guesses.
   function act(action, body, button, done) {
     showError(action, '');
+    var was = button && place(button);
     if (button) button.disabled = true;
     return api('POST', '/' + action, body).then(function (r) {
-      if (button) button.disabled = false;
+      var back = button && enable(button);
       if (r.status !== 200) { showError(action, r.data.error || 'That did not work. Try again.'); return; }
       if (r.data.setup) { state = r.data.setup; render(); }
       if (done) done(r.data);
-    }, function () { if (button) button.disabled = false; showError(action, 'Can’t reach the server. Check your connection.'); });
+      if (back) refocus(button, was);
+    }, function () { if (button) enable(button); showError(action, 'Can’t reach the server. Check your connection.'); });
   }
   function ago(iso) {
     if (!iso) return 'Never seen';
@@ -70,14 +109,14 @@
       // Events their author marked private: the wall is read by guests too.
       var options = el('div', 'options'); options.appendChild(el('span', 'sub', 'Private events'));
       [['busy', 'Show as Busy'], ['show', 'Show in full'], ['hide', 'Leave out']].forEach(function (pair) {
-        var b = el('button', 'chip', pair[1]); b.setAttribute('aria-pressed', String(c.private === pair[0]));
+        var b = el('button', 'chip', pair[1]); b.setAttribute('aria-pressed', String(c.private === pair[0])); b.setAttribute('data-key', c.id + ':private:' + pair[0]);
         b.onclick = function () { act('calendar-edit', { id: c.id, private: pair[0] }, b, function () { toast('Saved'); }); };
         options.appendChild(b);
       });
       // Hidden is not removed: the calendar stays connected and set up here, and nothing of it reaches the wall.
       var wall = el('div', 'options'); wall.appendChild(el('span', 'sub', 'On the wall'));
       [[true, 'Shown'], [false, 'Hidden']].forEach(function (pair) {
-        var b = el('button', 'chip', pair[1]); b.setAttribute('aria-pressed', String(c.shown === pair[0]));
+        var b = el('button', 'chip', pair[1]); b.setAttribute('aria-pressed', String(c.shown === pair[0])); b.setAttribute('data-key', c.id + ':shown:' + pair[0]);
         b.onclick = function () { act('calendar-edit', { id: c.id, shown: pair[0] }, b, function () { toast(pair[0] ? 'Showing ' + c.name : 'Hid ' + c.name + ' from the wall'); }); };
         wall.appendChild(b);
       });
@@ -99,7 +138,12 @@
     var ll = $('l-list'); ll.textContent = ''; ll.setAttribute('data-empty', state.todoist.connected ? 'No lists chosen yet.' : '');
     state.lists.forEach(function (l) {
       var lead = el('span', l.person ? 'avatar' : 'dot', l.person ? l.name.charAt(0).toUpperCase() : '');
-      if (l.person && l.color) lead.style.background = l.color; if (!l.person) lead.style.background = 'var(--ink-2)';
+      if (l.person && /^#[a-f0-9]{6}$/i.test(l.color)) {
+        var channels = [1,3,5].map(function (i) { var n = parseInt(l.color.slice(i,i+2),16)/255; return n <= .04045 ? n/12.92 : Math.pow((n+.055)/1.055,2.4); });
+        lead.style.background = l.color;
+        // Crossover of the wall's white and slate monogram inks.
+        lead.style.color = .2126*channels[0] + .7152*channels[1] + .0722*channels[2] > .192 ? 'var(--mono-on-light)' : 'var(--mono-on-dark)';
+      } else if (!l.person) lead.style.background = 'var(--ink-2)';
       // Where it comes from, or Todoist, the one kind with no word of its own. The fallback is inside the brackets: outside
       // them `+` took the lookup first, and a Todoist list read "A household listundefined".
       row(ll, lead, l.name, (l.person ? (l.kid ? 'A young child’s list' : 'A person’s list') : 'A household list') + (({ here: ' · kept here', microsoft: ' · from Microsoft To Do', caldav: ' · from ' + (state.caldav.server || 'CalDAV'), homeassistant: ' · from Home Assistant', googletasks: ' · from Google Tasks' })[l.kind] || ' · from Todoist'), '',
@@ -123,20 +167,23 @@
   }
 
   // ---- household and place
-  var searchTimer = null;
+  var searchTimer = null, searchId = 0;
   $('h-place').oninput = function () {
     picked = null; clearTimeout(searchTimer);
-    var q = $('h-place').value.trim(), box = $('h-results');
-    if (q.length < 2) { box.hidden = true; return; }
+    var q = $('h-place').value.trim(), box = $('h-results'), id = ++searchId;
+    box.hidden = true; showError('household', '');
+    if (q.length < 2) return;
     searchTimer = setTimeout(function () {
       api('GET', '/places?q=' + encodeURIComponent(q)).then(function (r) {
+        if (id !== searchId) return;
         box.textContent = ''; box.hidden = !(r.data.places || []).length;
         (r.data.places || []).forEach(function (p) {
-          var li = el('li', '', p.place); li.appendChild(el('small', '', p.detail));
-          li.onclick = function () { picked = p; $('h-place').value = p.place; box.hidden = true; $('h-zone').textContent = 'Time zone: ' + p.timezone.replace(/_/g, ' '); };
+          var li = el('li'), pick = el('button', '', p.place); pick.type = 'button';
+          pick.appendChild(el('small', '', p.detail)); li.appendChild(pick);
+          pick.onclick = function () { picked = p; $('h-save').focus(); $('h-place').value = p.place; box.hidden = true; $('h-zone').textContent = 'Time zone: ' + p.timezone.replace(/_/g, ' '); };
           box.appendChild(li);
         });
-      });
+      }, function () { if (id === searchId) showError('household', 'Can’t look up places right now. Try again.'); });
     }, 350);
   };
   $('h-save').onclick = function () {
@@ -164,9 +211,9 @@
     var box = $('l-projects'); box.textContent = ''; $('l-picker').hidden = false; $('l-choose').hidden = true;
     var chosen = {}; state.lists.forEach(function (l, i) { if (l.kind === pickerSource) chosen[l.id] = { order: i, list: l }; });
     projects.sort(function (a, b) { return (chosen[a.id] ? chosen[a.id].order : 99) - (chosen[b.id] ? chosen[b.id].order : 99); });
-    projects.forEach(function (p) {
-      var had = chosen[p.id] && chosen[p.id].list, li = el('li'), check = el('input'), grow = el('div', 'grow'), options = el('div', 'options');
-      check.type = 'checkbox'; check.checked = !!had; li._project = p; li._check = check;
+    projects.forEach(function (p, index) {
+      var had = chosen[p.id] && chosen[p.id].list, li = el('li'), check = el('input'), grow = el('label', 'grow'), options = el('div', 'options');
+      check.id = 'project-' + index; grow.setAttribute('for', check.id); check.type = 'checkbox'; check.checked = !!had; li._project = p; li._check = check;
       grow.appendChild(el('div', 'name', p.name)); if (p.under) grow.appendChild(el('div', 'sub', 'Under ' + p.under));
       var person = el('button', 'chip', 'A person’s list'), kid = el('button', 'chip', 'For a young child');
       person.setAttribute('aria-pressed', String(!!(had && had.person))); kid.setAttribute('aria-pressed', String(!!(had && had.kid)));
@@ -304,7 +351,7 @@
     [].forEach.call($('ln-kind').children, function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-kind') === newKind)); });
     var icons = $('ln-icons'); icons.hidden = newKind !== 'household'; icons.textContent = '';
     [['list', 'Plain'], ['cart', 'Shopping'], ['home', 'Home'], ['repeat', 'Routine'], ['suitcase', 'Packing'], ['sparkles', 'Cleaning']].forEach(function (pair) {
-      var b = el('button', 'chip', pair[1]); b.setAttribute('aria-pressed', String(newIcon === pair[0])); b.onclick = function () { newIcon = pair[0]; drawNewList(); }; icons.appendChild(b);
+      var b = el('button', 'chip', pair[1]); b.setAttribute('aria-pressed', String(newIcon === pair[0])); b.onclick = function () { newIcon = pair[0]; drawNewList(); icons.querySelector('[aria-pressed=true]').focus(); }; icons.appendChild(b);
     });
   }
   [].forEach.call($('ln-kind').children, function (b) { b.onclick = function () { newKind = b.getAttribute('data-kind'); drawNewList(); }; });
@@ -341,12 +388,20 @@
     showError('claim', ''); $('claim-go').disabled = true;
     fetch('/api/setup/claim', { method: 'POST', headers: { 'X-Gingham': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ code: $('claim-code').value }), credentials: 'same-origin' })
       .then(function (r) { return r.json().then(function (d) { return { status: r.status, data: d }; }); })
-      .then(function (r) { $('claim-go').disabled = false; if (r.status === 200) load(); else showError('claim', r.data.error || 'That did not work.'); }, function () { $('claim-go').disabled = false; showError('claim', 'Can’t reach the server.'); });
+      .then(function (r) { if (r.status === 200) { $('claim-go').disabled = false; load(); } else { enable($('claim-go')); showError('claim', r.data.error || 'That did not work.'); } }, function () { enable($('claim-go')); showError('claim', 'Can’t reach the server.'); });
   };
+  // Screen time can be changed from this phone too, once someone has it (MER-2435): the link shows only then, and only for
+  // this phone's own household.
+  function screenLink() {
+    if (query) return;
+    fetch('/api/rewards', { headers: { 'X-Gingham': '1' }, credentials: 'same-origin' })
+      .then(function (r) { return r.status === 200 ? r.json() : {}; })
+      .then(function (d) { $('screen').hidden = !(d.people || []).some(function (p) { return p.on; }); }, function () {});
+  }
   function load() {
     api('GET', '').then(function (r) {
       if (r.status === 200) {
-        state = r.data; $('app').hidden = false; $('locked').hidden = true; render(); backFromGoogle();
+        state = r.data; $('app').hidden = false; $('locked').hidden = true; render(); backFromGoogle(); screenLink();
         if (fromFrame.pair) {
           var frames = $('frames'), open = frames.querySelector('details');
           if (open) open.open = true;

@@ -35,17 +35,29 @@ body{margin:0;background:var(--surface);color:var(--ink);font:400 1.5rem/1.35 va
 p,h1,h2,h3{margin:0}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;text-align:left;touch-action:manipulation}
 button:disabled{cursor:default}
+button,input{font-feature-settings:inherit}
+button{-webkit-user-select:none;user-select:none}
+button:enabled:active{opacity:.72}
+button.item:enabled:active,.later-row:active{background:var(--press);border-radius:.45rem;opacity:1}
+.today button.item:enabled:active{background:transparent;opacity:.68}
+.choices button:enabled:active,.tabs button:enabled:active{background:var(--selected);color:var(--ink);opacity:.8}
 /* Eyebrows label a section the way Apple's apps do: small, uppercase, tracked, in the secondary color. */
 .eyebrow{display:block;font:600 calc(1.15rem*var(--ts))/1.2 var(--text);text-transform:uppercase;letter-spacing:.06em;color:var(--ink-2)}
 .today .eyebrow{color:inherit;opacity:.7}
-button:focus-visible,a:focus-visible{outline:.2rem solid var(--accent);outline-offset:.2rem}
+button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:.2rem solid var(--accent);outline-offset:.15rem}
+.today :focus-visible{outline-color:var(--sky-ink)}
+.item:focus-visible,.later-row:focus-visible,.tabs button:focus-visible,.choices button:focus-visible,.photo-card:focus-visible{outline-offset:-.2rem;border-radius:.45rem}
+.tabs button:focus-visible{border-radius:1.7rem}
+.choices button:focus-visible{border-radius:.8rem}
+.item:focus-visible{outline-width:.15rem}
+.item,.setting,.screen-row,.day-sheet-list button{scroll-margin-block:4.5rem}
 a{color:inherit}
 svg{display:block}
 
 .frame{display:flex;height:100vh}
 
 /* ---------- Today: the sky window ---------- */
-.today{flex:0 0 33%;display:flex;flex-direction:column;padding:3rem 3.25rem 2.5rem;color:var(--sky-ink);background-color:var(--sky-bottom);background-image:linear-gradient(to bottom,var(--sky-top),var(--sky-bottom));overflow:hidden}
+.today{flex:0 0 33%;display:flex;flex-direction:column;padding:2.25rem 3.25rem 2.25rem;color:var(--sky-ink);background-color:var(--sky-bottom);background-image:linear-gradient(to bottom,var(--sky-top),var(--sky-bottom));overflow:hidden}
 /* Weather in the sky window, behind everything and faint. app.js moves it once a second; nothing here animates. */
 .today{position:relative}
 .today>*{position:relative;z-index:1}
@@ -67,14 +79,14 @@ svg{display:block}
 .sky-fx .snow.far{top:-8rem;background-size:8rem 8rem;opacity:.3}
 .today-weekday{font:600 5.25rem/1 var(--display);letter-spacing:-.03em;font-variation-settings:"opsz" 84}
 .today-date{font:500 2.5rem/1.2 var(--display);letter-spacing:0;font-variation-settings:"opsz" 32;opacity:.78;margin-top:.5rem}
-.clock{font:300 11.5rem/1 var(--display);letter-spacing:-.045em;font-variation-settings:"opsz" 96;margin:2.25rem 0 0 -.06em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.clock{font:300 11.5rem/1 var(--display);letter-spacing:-.045em;font-variation-settings:"opsz" 96;margin:1.55rem 0 0 -.06em;white-space:nowrap;font-variant-numeric:tabular-nums}
 /* Holding the clock toward a household's play page (app.js). A browser's own long press (selecting the time, a callout)
    would cancel the hold, so where there is one the clock is not selectable; the cue is a state set one second into the
    hold, never animated. */
 .clock[data-play]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .clock[data-hold]{opacity:.55}
 .ampm{font-size:2.5rem;font-weight:500;letter-spacing:0;font-variation-settings:"opsz" 40;margin-left:.8rem;opacity:.78}
-.now{display:flex;align-items:center;margin-top:1.75rem}
+.now{display:flex;align-items:center;margin-top:1.25rem}
 .wx-icon{fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .wx-icon .sun{fill:var(--sun);stroke:var(--sun)}
 /* Tonight's moon (app.js, moonMark): the lit side in the moon's cream, the dark side the same cream, faint, so the whole
@@ -88,7 +100,7 @@ svg{display:block}
 .now .wx-icon{width:5rem;height:5rem;flex:none;margin-right:1.1rem}
 .now-temp{font:500 4.5rem/1 var(--display);letter-spacing:-.04em;font-variation-settings:"opsz" 72;margin-right:1.4rem}
 .now-text{font-size:1.75rem;line-height:1.3;font-weight:600}
-.now-detail{font-weight:400;font-size:1.4rem;opacity:.78}
+.now-detail{font-weight:500;font-size:1.4rem;font-variant-numeric:tabular-nums}
 
 /* Tonight's dinner, from a chore called "Dinner: …" (app.js, renderDinner): one line above the countdown and at its size,
    the word in the countdown's weight and the dish a step lighter. The whole line is the tap that checks it off, a
@@ -102,6 +114,7 @@ svg{display:block}
 .dinner:not([hidden])~.sun-line{margin-top:0;padding-top:.7rem}
 .countdown{flex:none;margin-top:auto;padding-top:1.25rem;font:600 calc(1.75rem*var(--ts))/1.2 var(--text);letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .countdown:not([hidden])+.sun-line{margin-top:0;padding-top:.7rem}
+.sun-line:empty{display:none}
 .sun-line{flex:none;font:500 calc(1.4rem*var(--ts))/1 var(--text);font-variant-numeric:tabular-nums;opacity:.78;margin-top:auto;padding-top:1.25rem}
 /* An old calendar or list, said once in the panel every view shares: as quiet as the sun line, with a broken rule over it
    so it reads as a caveat on everything above rather than as one more line of news. */
@@ -141,8 +154,13 @@ svg{display:block}
 .today .tomorrow .item-title{font-size:calc(1.9rem*var(--ts))}
 .today .tomorrow .item-meta{font-size:calc(1.3rem*var(--ts))}
 .today-empty{font:400 calc(2.25rem*var(--ts))/1.2 var(--text);letter-spacing:-.01em;opacity:.75;text-wrap:balance}
-.today .item{margin-bottom:calc(1.5rem*var(--ts))}
-.today .item-title{font-size:calc(2.25rem*var(--ts));line-height:1.2}
+.today .item{margin-bottom:calc(1.22rem*var(--ts))}
+.today .item-title{font-size:calc(2.25rem*var(--ts));line-height:1.2;letter-spacing:-.018em}
+.today-list .item.happening:not(.busy) .item-title{font-size:calc(2.42rem*var(--ts));font-weight:670}
+.today .item .qualifier,.today .item-place{font-weight:500;opacity:.88}
+.today .item .qualifier{font-size:.88em}
+.today-list .item.next:not(.busy) .item-title{font-weight:560}
+.today .item.compact.overdue .item-meta{font-weight:550;opacity:.88}
 .today .item-meta{font-size:calc(1.5rem*var(--ts))}
 /* Today is read at a distance: one line of time and place, at most two of title. The full text is a tap away. */
 .today .item-meta{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -159,7 +177,7 @@ svg{display:block}
    about twice as many rows and an overdue chore reaches the screen. The time column is 7.5rem, wide enough for
    "11:30 PM" and "Overdue". A row with no time has no column: an empty one read as a gap after the ring, not as a column,
    so an untimed chore's title sits right after its ring (app.js untimedColumn says "All day" only beside real times). */
-.today .item.compact{align-items:center;margin-bottom:calc(.95rem*var(--ts))}
+.today .item.compact{align-items:center;margin-bottom:calc(.75rem*var(--ts))}
 .today .item.compact .item-body{display:flex;align-items:baseline;min-width:0}
 .today .item.compact .item-meta{flex:0 0 calc(7.5rem*var(--ts));font-size:calc(1.5rem*var(--ts));line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:clip}
 .today .item.compact .item-title{flex:0 1 auto;min-width:0;display:block;font-size:calc(1.9rem*var(--ts));line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -181,18 +199,19 @@ svg{display:block}
    first a quieter tone that reads as "still going". */
 .item.allday .item-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
 /* Dimmed only in the week, where a trip repeats on each of its days; in Today it is still very much on. */
-.day .item.allday.continues{opacity:.62}
+.day .item.allday.continues{color:var(--ink-2)}
+.day .item.allday.continues:before{opacity:.72}
 /* The week's narrow columns give all-day titles two lines instead of one, so "Sam in …" keeps its meaning. */
 .day .item.allday .item-title{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-/* A word too long for a week column ends in an ellipsis on its line rather than breaking in two: "appointm-ent" read as two
-   words, and the column is narrower now that its titles share one lead (2.6rem, after the ring). */
+/* A word too long for a week column ends in an ellipsis on its line rather than breaking in two. */
 .day .item-title{overflow-wrap:normal;word-wrap:normal;overflow:hidden;text-overflow:ellipsis}
 .item-note{font-weight:400;opacity:.75}
 .more{display:block;font:500 calc(1.3rem*var(--ts))/1.3 var(--text);opacity:.75;padding:.1rem 0 0;text-align:left}
 /* "N more" is a finger's height, with as much room on each side as above and below, and its focus ring is drawn inside
    that room, evenly round the words. The boxes it ends clip what overflows them (they fit whole rows), so a ring outside
    the button was cut on the left and below and hung 1.5rem past the words on the right; they keep room for it at the left. */
-button.more{padding:.8rem;margin:-.8rem 0 0 -.8rem;text-decoration:underline;text-decoration-color:rgba(127,127,127,.5);text-underline-offset:.2em}
+button.more{padding:.8rem;margin:-.7rem 0 0 -.8rem;text-decoration:underline;text-decoration-thickness:.075em;text-underline-offset:.2em;font-weight:600}
+.day button.more,.agenda button.more{color:var(--accent);opacity:1}
 .today .more{font-size:calc(1.5rem*var(--ts))}
 button.more:focus-visible{outline-offset:-.5rem}
 .today-list,.tomorrow-list,.day-items{padding-left:.8rem;margin-left:-.8rem}
@@ -210,7 +229,12 @@ button.more:focus-visible{outline-offset:-.5rem}
 .item.happening:before{width:.45rem;margin-left:-.225rem}
 .today,.day,.agenda{--axis:.95rem}
 .today .item.event{padding-left:2.7rem}
-.day .item.event{padding-left:2.6rem}
+.day .item.event{padding-left:2.4rem}
+.day .check{margin-right:.5rem;margin-top:0}
+.day .item-title{letter-spacing:-.015em}
+.day .item-meta,.list-body .item-meta,.day-sheet-list .item-meta{color:var(--ink-2);opacity:1}
+.day .item-meta{font-weight:550}
+.day .item.overdue .item-meta,.list-body .item.overdue .item-meta{color:var(--ink)}
 /* Busy time is the same rail, broken: painted in the solid rail's box, so it has the rail's weight and round ends, in the
    day line's dash (.4rem on, .25rem off). A dashed border drew heavier, square dashes, flush with the top. */
 .item.event.busy:before{background:repeating-linear-gradient(to bottom,var(--rail) 0,var(--rail) .4rem,transparent .4rem,transparent .65rem)}
@@ -226,20 +250,23 @@ button.more:focus-visible{outline-offset:-.5rem}
 .ahead{flex:1;min-width:0;display:flex;flex-direction:column;padding:2.25rem 2.75rem 1.5rem;position:relative}
 .view{flex:1;min-height:0;display:flex;flex-direction:column}
 /* Every view on the right opens with the same header: a title, what it shows, and paging on the right. */
-.ahead-head,.list-head{display:flex;align-items:center;height:3.5rem;margin-bottom:1.5rem}
+.ahead-head,.list-head{display:flex;flex:none;align-items:center;height:3.5rem;margin-bottom:1.5rem}
 .ahead-head h1,.list-head h1{font:600 3.25rem/1 var(--display);letter-spacing:-.02em;font-variation-settings:"opsz" 40;margin-right:2.5rem;white-space:nowrap}
-.list-head h1{display:flex;align-items:baseline}
+.list-head h1{display:flex;align-items:baseline;min-width:0;max-width:80%}
+.list-head .list-name{overflow:hidden;text-overflow:ellipsis}
+.list-head p,.view-note{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-right:1.25rem}
+.list-head p:empty{margin-right:0}
 .list-head .glyph{width:3rem;height:3rem;margin-right:1rem;color:var(--ink-2);stroke-width:1.8}
 .list-head .avatar{width:3.6rem;height:3.6rem;margin-right:1rem;font-size:1.9rem}
 .list-head p,.view-note{flex:1;font-size:1.35rem;color:var(--ink-2)}
 /* A list's title and Settings' share a baseline with the line beside them, the one place Bricolage and Inter sit on one
    line; centred on each other they sat on two. The title keeps the place it had when centred (the margin), its mark stays
    centred on it (the monogram's negative margins keep the line the title's height), and the buttons stay centred. */
-.list-head,.settings-view .ahead-head{align-items:baseline}
-.list-head h1,.settings-view .ahead-head h1{margin-top:.125rem}
+.list-head,.settings-view .ahead-head,.screen-view .ahead-head{align-items:baseline}
+.list-head h1,.settings-view .ahead-head h1,.screen-view .ahead-head h1{margin-top:.125rem}
 .list-head h1 .glyph,.list-head h1 .avatar{align-self:center}
 .list-head h1 .avatar{margin-top:-.3rem;margin-bottom:-.3rem}
-.list-head .quiet,.settings-view .ahead-head .quiet{align-self:center}
+.list-head .quiet,.settings-view .ahead-head .quiet,.screen-view .ahead-head .quiet{align-self:center;margin-right:0}
 /* When a photo was taken is about the photo, not where you are or when it is, so it is a caption rather than a Bricolage
    title: the resting caption's type in the header's secondary ink. Set as the month, the date of a photo from this month
    read as the calendar's own title. */
@@ -247,13 +274,14 @@ button.more:focus-visible{outline-offset:-.5rem}
 /* Resting on photos: the dock and the arrows are near-field controls, so the photo takes the whole side until a touch.
    When the photo was taken stays, as a quiet caption on the photo itself, the one thing worth reading from the couch. */
 /* The chrome gets out of the way slowly and comes back at once. */
-.dock,.photo-view .pager{-webkit-transition:opacity .55s ease;transition:opacity .55s ease}
-body[data-rest] .dock,body[data-rest] .photo-view .pager{opacity:0;pointer-events:none}
+.dock,.photo-view .pager{transition:none}
+body[data-rest] .dock,body[data-rest] .photo-view .pager{opacity:0;pointer-events:none;transition:opacity .5s ease-out}
 body[data-rest] .dock{position:absolute;left:0;right:0;bottom:0;margin:0}
 body[data-rest] .photo-view .ahead-head{position:absolute;left:2.6rem;bottom:2.1rem;z-index:2;height:auto;margin:0}
-body[data-rest] .photo-view .ahead-head h1{font:500 1.6rem/1.2 var(--text);letter-spacing:0;font-variation-settings:normal;color:#fff;opacity:.9;text-shadow:0 .1rem .7rem rgba(0,0,0,.7)}
+body[data-rest] .photo-view .ahead-head h1{font:500 1.6rem/1.2 var(--text);letter-spacing:0;font-variation-settings:normal;color:#fff;text-shadow:0 .08rem .25rem rgba(0,0,0,.55)}
 body[data-rest] .ahead{padding:0}
 body[data-rest] .photo-card{border-radius:0}
+body[data-rest] .photo-card:disabled{pointer-events:none}
 /* Night: the panel is backlit, so the whole screen is knocked down rather than switched off. A touch clears it. */
 .nightfall{position:fixed;top:0;right:0;bottom:0;left:0;background:#000;opacity:0;pointer-events:none;z-index:20;-webkit-transition:opacity 3s ease;transition:opacity 3s ease}
 .no-calendar .legend,.no-calendar .pager{visibility:hidden}
@@ -292,6 +320,11 @@ body[data-rest] .photo-card{border-radius:0}
 /* So does the note that the calendar is loading or can't be reached: two lines in the corner of an empty card read as a
    screen that failed to draw. */
 .outage{align-self:center;margin:0 auto;text-align:center}
+.outage .glyph,.list-empty .glyph{width:4.25rem;height:4.25rem;stroke-width:1.4;margin:0 auto 1.5rem;color:var(--ink-2)}
+.strip.clear-week{flex:none}
+.clear-week .forecast{border-bottom:none;margin-bottom:0}
+.clear-week .day-items{display:none}
+.strip.clear-week .day{padding-bottom:.55rem}
 .pair-code{font:600 9rem/1 var(--text);letter-spacing:.06em;color:var(--ink);margin:2.5rem 0 1.5rem}
 .pair-host{font-size:1.5rem;color:var(--ink-2)}
 .pair-address{font:600 2.6rem/1.2 var(--text);letter-spacing:-.01em;color:var(--ink);margin-top:1.6rem}
@@ -316,28 +349,32 @@ body[data-rest] .photo-card{border-radius:0}
 .day-name{display:flex;flex-direction:column;align-items:flex-start;font-family:var(--display);line-height:1}
 .day-name .eyebrow{margin-bottom:.45rem;font-size:1.15rem}
 .day-name b{font-weight:600;font-size:2.75rem;letter-spacing:-.025em;font-variation-settings:"opsz" 36}
-.forecast{display:flex;align-items:center;height:3.2rem;margin:.7rem 0 1.1rem;padding-bottom:1rem;box-sizing:content-box;border-bottom:.0625rem solid var(--line);font-size:1.45rem;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.forecast{display:flex;align-items:center;height:3.2rem;margin:.6rem 0 1.05rem;padding-bottom:.85rem;box-sizing:content-box;border-bottom:.0625rem solid var(--line);font-size:1.45rem;color:var(--ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
 .forecast .wx,.agenda-wx .wx{flex:none;width:2.6rem;margin-right:.6rem;display:flex;flex-direction:column;align-items:center}
 .forecast .wx-icon,.agenda-wx .wx-icon{width:2.4rem;height:2.4rem;color:var(--ink-2)}
 .forecast small,.agenda-wx small{font-size:1.05rem;line-height:1;font-weight:600;color:var(--rain-ink);margin-top:-.1rem}
 .forecast b{color:var(--ink);font-weight:600;margin-right:.45rem}
-.day-items{flex:1;min-height:0;overflow:hidden}
-.day .item{margin-bottom:calc(1.15rem*var(--ts))}
-button.item:active{opacity:.6}
+.day-items{flex:1;min-height:0;overflow:hidden;margin-left:-1.22rem;margin-right:-.32rem}
+.day.tomorrow-day .day-name,.day.tomorrow-day .eyebrow,.agenda-day.tomorrow-day .agenda-date,.agenda-day.tomorrow-day .agenda-date span{color:var(--accent)}
+.day .item,.day-sheet-list .item,.today .item.compact{min-height:2.75rem}
+.day .item{margin-bottom:calc(.95rem*var(--ts))}
+.day .item.allday{align-items:center}
+.day .item.task{padding-top:calc(.2rem*var(--ts))}
 
-.later{flex:none;display:flex;padding:1.5rem .5rem 0 1.1rem}
-.later h2{flex:0 0 7rem;line-height:calc(2.4rem*var(--ts))}
+
+.later{flex:none;display:flex;padding:1.1rem .5rem 0 1.1rem}
+.later h2{flex:0 0 7rem;line-height:calc(2.9rem*var(--ts));min-height:2.75rem}
 .later-rows{flex:1;min-width:0}
-.later-row{display:flex;align-items:center;width:100%;height:calc(2.4rem*var(--ts));font-size:calc(1.45rem*var(--ts))}
+.later-row{display:flex;align-items:center;width:100%;height:calc(2.9rem*var(--ts));min-height:2.75rem;font-size:calc(1.5rem*var(--ts))}
 .later-row .when{flex:0 0 calc(9.5rem*var(--ts));color:var(--ink-2);white-space:nowrap}
 .later-row .time{flex:0 0 calc(8rem*var(--ts));color:var(--ink-2);white-space:nowrap}
 .later-row .what{flex:1;min-width:0;display:flex;align-items:center;font-weight:600;white-space:nowrap}
 .later-row .what-title{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .later-row .avatar{margin-left:.6rem;width:1.7rem;height:1.7rem;font-size:.95rem}
-.later-row i{flex:none;width:.8rem;height:.8rem;border-radius:50%;margin-right:.8rem}
+.later-row i{flex:none;width:.9rem;height:.9rem;border-radius:50%;margin-right:.85rem}
 .later-row i.ring{background:none;border:.14rem solid var(--ink-2)}
 /* Under the dates, not the dots: the dot and its gap are 1.6rem. */
-.later-note{padding-left:1.6rem;font-size:calc(1.35rem*var(--ts));line-height:calc(2.4rem*var(--ts));color:var(--ink-2)}
+.later-note{padding-left:1.75rem;font-size:calc(1.3rem*var(--ts));line-height:calc(2.1rem*var(--ts));color:var(--ink-2)}
 
 /* ---------- The week, crossed off ----------
    This calendar week as seven day marks beside the month: the days that are over crossed off with one stroke, as a child
@@ -352,7 +389,7 @@ button.item:active{opacity:.6}
 .mark b{font-weight:inherit}
 /* Crossed off: the number stays, in the secondary colour, under one decisive stroke in full ink. Not a fade. */
 .mark-over{color:var(--ink-2)}
-.mark-over:after{content:"";position:absolute;left:-.1rem;right:-.1rem;top:50%;height:.4rem;margin-top:-.2rem;border-radius:.2rem;background:var(--ink);-webkit-transform:rotate(-55deg);transform:rotate(-55deg)}
+.mark-over:after{content:"";position:absolute;left:-.1rem;right:-.1rem;top:50%;height:.32rem;margin-top:-.16rem;border-radius:.2rem;background:var(--ink-2);-webkit-transform:rotate(-55deg);transform:rotate(-55deg)}
 .mark-now{border:.26rem solid var(--accent)}
 .mark .star{position:absolute;top:-.8rem;right:-.85rem;width:2.2rem;height:2.2rem;fill:var(--star);stroke:var(--surface);stroke-width:2.4;stroke-linejoin:round}
 
@@ -367,7 +404,7 @@ button.item:active{opacity:.6}
 .agenda-date b{flex:0 0 3.6rem;font:600 2.5rem/1 var(--display);letter-spacing:-.025em;font-variation-settings:"opsz" 36}
 .agenda-date span{font:600 1.45rem/1 var(--text);color:var(--ink-2)}
 .agenda-items{flex:1;min-width:0;overflow:hidden}
-.agenda .item{align-items:center;min-height:calc(3.1rem*var(--ts))}
+.agenda .item{align-items:center;min-height:calc(3.125rem*var(--ts))}
 .agenda .item+.item{margin-top:calc(.2rem*var(--ts))}
 .agenda .item-body{display:flex;align-items:baseline;min-width:0}
 .agenda .item-meta{flex:0 0 calc(9.75rem*var(--ts));padding-right:.6rem;font-size:calc(1.5rem*var(--ts));line-height:1.25;white-space:nowrap;overflow:hidden;color:var(--ink-2);opacity:1}
@@ -387,16 +424,20 @@ button.item:active{opacity:.6}
 .agenda-month+.agenda-day,.agenda-month+.agenda-empty{border-top:0}
 
 /* ---------- A list (one Todoist project) ---------- */
-.list-body{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;background:var(--card);border-radius:1.5rem;box-shadow:0 .1rem .2rem var(--shade);padding:1.75rem 2.25rem}
+.list-body{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;background:var(--card);border-radius:1.5rem;box-shadow:0 .1rem .2rem var(--shade);padding:1.5rem 2.25rem}
 .list-body::-webkit-scrollbar{display:none}
-/* More below: the last row fades, and only that. At 18% of the card the fade took two list rows per column and made the
-   last settings row look disabled; a fixed 4.5rem is about one row at any card height. */
-.list-body.has-more,.settings-card.has-more,.day-sheet-list.has-more{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 4.5rem),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 4.5rem),transparent)}
+/* Leave the last whole row legible. The next row fades only at the very edge. */
+.list-body.has-more,.settings-card.has-more,.day-sheet-list.has-more{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
 .list-columns{max-width:60rem}
 .list-columns.two,.list-columns.three{max-width:none;-webkit-column-count:2;column-count:2;-webkit-column-gap:3.5rem;column-gap:3.5rem;-webkit-column-rule:.0625rem solid var(--line);column-rule:.0625rem solid var(--line)}
 .list-columns.three{-webkit-column-count:3;column-count:3;-webkit-column-gap:2.75rem;column-gap:2.75rem}
 /* A named section stays together; an unsectioned list flows across both columns. */
-.group{padding-bottom:1.25rem}
+.group{margin-bottom:1.25rem}
+.group h3{display:flex;align-items:baseline;justify-content:space-between;break-after:avoid;overflow-wrap:anywhere}
+.group .remaining{margin-left:.8rem;letter-spacing:0;font-variant-numeric:tabular-nums;font-size:calc(1.25rem*var(--ts));font-weight:550}
+.list-body .item .check{opacity:.8;border-color:var(--tick,var(--ink-2));margin-top:0}
+.list-body .item.done .check{opacity:1;border-color:transparent}
+.list-body .item.done .item-meta{opacity:.7}
 .group.named,.list-body .item{-webkit-column-break-inside:avoid;break-inside:avoid}
 .group h3{font:600 calc(1.15rem*var(--ts))/1.2 var(--text);text-transform:uppercase;letter-spacing:.06em;color:var(--ink-2);padding:.7rem 0 .55rem}
 .list-body .item{min-height:calc(3.6rem*var(--ts));padding:calc(.7rem*var(--ts)) 0;align-items:flex-start;border-bottom:.0625rem solid var(--line)}
@@ -405,9 +446,24 @@ button.item:active{opacity:.6}
    (a negative result is no padding, at Larger, where the two are within half a pixel). */
 .list-body .item-body{padding-top:calc((2.4rem - 1.8rem*1.22*var(--ts))/2)}
 .list-body .group .item:last-child,.list-body .item.column-end{border-bottom:0}
-.list-body .item-title{font-size:calc(1.8rem*var(--ts));font-weight:400}
+.list-body .item-title{font-size:calc(1.8rem*var(--ts));letter-spacing:-.012em;font-weight:450}
 .list-body .item-meta{font-size:calc(1.25rem*var(--ts))}
 .list-body .check{width:2.4rem;height:2.4rem;margin-right:1.1rem}
+/* Only a long list uses the closer measure. A store name can use the end of a short line,
+   and wraps as one piece if the title needs the space. Due dates always get their own line. */
+.list-body.dense{padding-top:1.15rem;padding-bottom:1.15rem}
+.dense .group{margin-bottom:.8rem}
+.dense .group h3{padding:.4rem 0 .35rem}
+.dense .item{min-height:3.25rem;padding:calc(.48rem*var(--ts)) 0}
+.dense .item-title{font-size:calc(1.65rem*var(--ts));line-height:1.23}
+.dense .item-body{padding-top:calc((2.2rem - 1.65rem*1.23*var(--ts))/2)}
+.dense .check{width:2.2rem;height:2.2rem;margin-right:.9rem}
+.dense .store .item-body{display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between}
+.dense .store .item-title{min-width:0;max-width:100%}
+.dense .store .item-meta{padding-left:.55rem;margin-left:auto;max-width:100%;overflow-wrap:anywhere}
+.list-body.empty{display:flex;align-items:center;justify-content:center;text-align:center}
+.list-body.empty .list-empty{color:var(--ink);font-weight:550}
+.list-body.empty .list-empty-hint{color:var(--ink-2);font-weight:400;opacity:1;text-wrap:balance}
 /* A five-year-old's list: rows he can hit, a picture he can read, and a moment when he checks one off. */
 .list-body.kid .item{min-height:calc(5.6rem*var(--ts));padding:calc(1.1rem*var(--ts)) 0}
 .list-body.kid .check{width:3.2rem;height:3.2rem;margin-right:1.3rem}
@@ -470,17 +526,23 @@ button.item:active{opacity:.6}
 /* ---------- Settings: a card like the others, sized for a finger at the wall ---------- */
 .settings-card{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;background:var(--card);border-radius:1.5rem;box-shadow:0 .1rem .2rem var(--shade);padding:.3rem 2.25rem}
 .settings-card::-webkit-scrollbar{display:none}
-.setting-group{padding:.62rem 0;border-top:.0625rem solid var(--line)}
+.setting-group{padding:.72rem 0;border-top:.0625rem solid var(--line)}
 .setting-group:first-child{border-top:0}
-.setting-group h2{margin-bottom:.55rem}
-.setting{display:flex;align-items:center;min-height:4.4rem}
+.setting-group h2{margin-bottom:.45rem}
+.setting-group .choices:not([data-setting]) button:only-child{color:var(--ink)}
+.theme-light .setting-group .choices[data-setting] button[aria-pressed=true]{color:var(--accent)}
+.setting-group .choices button{padding:0 1.12rem}
+.setting-group .choices[data-setting] button{font-variant-numeric:tabular-nums}
+.setting-group .choices[data-setting=restAfter] button{min-width:8rem}
+.setting-group .choices[data-setting=mornings] button{min-width:8rem}
+.setting{display:flex;align-items:center;min-height:4.3rem}
 .setting p{flex:0 0 24rem;font-size:calc(1.6rem*var(--ts));font-weight:500;padding-right:1.5rem}
 /* Concentric: the pill's radius is the track's less the track's padding (1.05rem - .25rem). */
 .choices{display:flex;background:var(--press);border-radius:1.05rem;padding:.25rem}
 .choices button{min-width:8.5rem;height:3.2rem;padding:0 1.5rem;border-radius:.8rem;font-size:calc(1.45rem*var(--ts));font-weight:600;color:var(--ink-2);text-align:center;white-space:nowrap}
 .choices button[aria-pressed=true]{background:var(--selected);color:var(--ink);box-shadow:0 .08rem .25rem var(--shade)}
 /* A note that runs to two lines at Larger shares them rather than leaving one word under the rest, where the engine can. */
-.setting-note{text-wrap:balance;font-size:calc(1.3rem*var(--ts));color:var(--ink-2);margin:.2rem 0 0 24rem}
+.setting-note{text-wrap:balance;font-size:calc(1.3rem*var(--ts));color:var(--ink-2);margin:.25rem 0 0 24rem;line-height:1.35}
 .update-now{margin-left:1.5rem}
 .update-now button[disabled]{opacity:.6}
 .setting-hint{margin-left:1.5rem;font-size:calc(1.3rem*var(--ts));color:var(--ink-2)}
@@ -521,7 +583,7 @@ button.item:active{opacity:.6}
 .toast button{flex:none;margin-left:1.5rem;height:3.4rem;padding:0 1.6rem;border-radius:1.7rem;font-weight:600;background:var(--surface);color:var(--ink)}
 
 .modal{position:fixed;z-index:20;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;padding:2rem;background:rgba(8,16,30,.55)}
-.dialog{width:44rem;max-width:100%;padding:2.75rem;background:var(--card);border-radius:1.75rem;box-shadow:0 1.5rem 5rem rgba(0,0,0,.35)}
+.dialog{width:44rem;max-width:100%;max-height:90vh;overflow-y:auto;overflow-wrap:anywhere;overscroll-behavior:contain;padding:2.75rem;background:var(--card);border-radius:1.75rem;box-shadow:0 1.5rem 5rem rgba(0,0,0,.35)}
 .dialog-calendar{display:flex;align-items:center}
 .dialog-calendar i{width:.9rem;height:.9rem;border-radius:50%;margin-right:.6rem}
 .dialog h2{font:600 calc(2.7rem*var(--ts))/1.15 var(--text);letter-spacing:-.02em;margin:.9rem 0 1.1rem}
@@ -529,8 +591,10 @@ button.item:active{opacity:.6}
 .day-sheet{width:52rem;max-height:90vh;display:flex;flex-direction:column}
 #day-eyebrow{margin-bottom:.6rem}
 .day-sheet h2{flex:none;margin-top:0;font:600 2.9rem/1.15 var(--display);letter-spacing:-.02em;font-variation-settings:"opsz" 40}
-.day-sheet-list{flex:1;min-height:0;overflow-y:auto}
-.day-sheet-list .item{margin-bottom:calc(1.3rem*var(--ts))}
+.day-sheet-list{flex:1 1 auto;min-height:0;overflow-y:auto}
+.day-sheet-list .item{padding:calc(.5rem*var(--ts)) 0;min-height:3.2rem}
+.day-sheet-list .item.allday .item-title{white-space:normal}
+.day-sheet-list .item.event:before{top:.6rem;bottom:.6rem}
 .day-sheet-list .item-title{font-size:calc(1.9rem*var(--ts))}
 .day-sheet-list .item-meta{font-size:calc(1.35rem*var(--ts))}
 .day-sheet-list{--axis:1.2rem}
@@ -552,6 +616,11 @@ button.item:active{opacity:.6}
 /* Nothing said yet, nothing kept: an empty note left a hole between the field and Done. */
 #add-note:empty{display:none}
 .dialog.add .wide{margin-top:1.2rem}
+.dialog.add .key:disabled{opacity:.55}
+.dialog.add .key{font-size:1.6rem}
+.dialog.add .key.go{background:var(--accent)}
+#add-note.error{color:var(--bad)}
+.dialog .wide:enabled:active,.ahead-head .quiet:enabled:active,.list-head .quiet:enabled:active{background:var(--line);opacity:1}
 /* Manage from a phone: a PIN pad drawn by the page, so no system keyboard slides up over the wall. */
 .ahead-head .quiet{flex:none;height:3.5rem;padding:0 1.4rem;border-radius:1.75rem;background:var(--press);color:var(--ink);font:600 1.3rem/1 var(--text)}
 .dialog.manage{width:34rem;text-align:center}
@@ -568,6 +637,10 @@ button.item:active{opacity:.6}
 .dialog.manage .qr-plate{width:20rem;height:20rem;margin:1.4rem auto .4rem}
 .dialog.manage .qr-plate:not([hidden])+.pair-code{font-size:3rem;margin:1rem 0 .3rem}
 .dialog .wide{margin-top:2.25rem;height:4rem;font-size:1.5rem}
+.dialog.day-sheet .wide{margin-top:1.25rem}
+.dialog.calendars{display:flex;flex-direction:column}
+#legend-list{overflow-y:auto;min-height:0}
+.calendars .wide{flex:none}
 
 /* ---------- Screen time: a ring for what is left today ----------
    One card like the lists and Settings. Left, centred: the person, the ring and the one control a passing child needs.
@@ -579,7 +652,7 @@ button.item:active{opacity:.6}
 .screen-person{flex:0 0 31rem;display:flex;flex-direction:column;align-items:center;margin-right:3.75rem}
 .screen-who{display:flex;align-items:center;font:600 calc(1.9rem*var(--ts))/1.2 var(--text)}
 .screen-who .avatar{width:2.8rem;height:2.8rem;font-size:1.5rem;margin-right:.9rem}
-.ring{position:relative;flex:none;width:30rem;height:30rem;margin-top:1.75rem}
+.screen-person .ring{position:relative;flex:none;width:30rem;height:30rem;margin-top:1.75rem}
 .ring svg{width:100%;height:100%}
 .ring-track{fill:none;stroke:var(--line);stroke-width:14}
 .ring-arc{fill:none;stroke:var(--accent);stroke-width:14;stroke-linecap:round}
@@ -607,7 +680,7 @@ button.item:active{opacity:.6}
 .screen-sum dd{margin:0;font-size:calc(1.7rem*var(--ts));font-variant-numeric:tabular-nums}
 .screen-record{flex:1;min-height:0;overflow-y:auto;scrollbar-width:none}
 .screen-record::-webkit-scrollbar{display:none}
-.screen-record.has-more{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 4.5rem),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 4.5rem),transparent)}
+.screen-record.has-more{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 2.5rem),transparent)}
 .screen-row{display:flex;align-items:center;min-height:calc(3.9rem*var(--ts));padding:.35rem 0;border-bottom:.0625rem solid var(--line);font-size:calc(1.5rem*var(--ts))}
 .screen-row:last-child{border-bottom:0}
 .screen-row .when{flex:0 0 8.5rem;color:var(--ink-2);font-variant-numeric:tabular-nums}
@@ -629,6 +702,9 @@ button.item:active{opacity:.6}
 .step:disabled{opacity:.4}
 .screen-daily .setting-value{min-width:7.5rem;text-align:center}
 .screen-daily .setting-hint{margin-left:1rem}
+/* Today or tomorrow, a minute at a time (MER-2435): the minutes stepper sits between the day and its presets. */
+.screen-manage-panel .screen-minutes{margin:0 0 .8rem}
+.screen-ahead{margin-top:.7rem;font-size:calc(1.3rem*var(--ts));color:var(--ink-2)}
 .screen-off{display:block;margin:.9rem 0 0 -1.25rem}
 .screen-off[aria-pressed=true]{color:var(--bad)}
 /* Turning it on: whose it is and how long their days are, near the top so the keyboard never covers the name. */
@@ -641,18 +717,23 @@ button.item:active{opacity:.6}
 .screen-setup .add-row{margin-top:1.75rem}
 .screen-setup .screen-go{display:block;width:100%;margin-top:1.6rem}
 
-/* Photos is a card like the week and the lists: the photo whole, over a blurred copy of itself. */
-.photo-card{flex:1;min-height:0;position:relative;overflow:hidden;border-radius:1.5rem;background:#000;box-shadow:0 .1rem .2rem var(--shade);cursor:pointer}
-/* By day the fill is the photo's own colours, a little dimmed so the photo stays the brightest thing in the card; at .55 a
-   bright beach stood between two near-black pillars and the card outweighed the sky. Night keeps it dark (below). */
-.slide-fill{position:absolute;top:-4rem;right:-4rem;bottom:-4rem;left:-4rem;background-size:cover;background-position:center;-webkit-filter:blur(3rem) brightness(.85);filter:blur(3rem) brightness(.85)}
-.slide{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;opacity:0;-webkit-transition:opacity 1.2s ease;transition:opacity 1.2s ease}
+/* Keep the entire photo over a three-colour matte taken from the image. */
+#strip,#agenda,.photo-card{touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.photo-card{flex:1;min-width:0;min-height:0;position:relative;overflow:hidden;border-radius:1.5rem;background:var(--surface);box-shadow:0 .1rem .2rem var(--shade)}
+.photo-card:focus-visible{outline:.25rem solid var(--accent);outline-offset:-.35rem}
+.photo-card:enabled:active{opacity:.92}
+.slide-fill,.slide,.photo-card:before,.photo-card:after{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none}
+.slide-fill{opacity:.85}
+.slide{object-fit:contain;opacity:0;transition:opacity .45s ease-out}
 .slide.on{opacity:1}
-/* A big bright photo is glare in a dark kitchen. */
-.theme-dark .slide{-webkit-filter:brightness(.68);filter:brightness(.68)}
-.theme-dark .slide-fill{-webkit-filter:blur(3rem) brightness(.3);filter:blur(3rem) brightness(.3)}
-
-@media (prefers-reduced-motion:reduce){.slide{-webkit-transition:none;transition:none}}
+.theme-dark .slide-fill{opacity:.38}
+.theme-dark .photo-card:before{content:"";background:rgba(0,0,0,.32);z-index:1}
+body[data-rest] .photo-card:after{content:"";top:auto;bottom:0;height:10rem;background:linear-gradient(transparent,rgba(0,0,0,.7));z-index:1}
+.photo-error{z-index:2;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:80%;font-weight:500;text-align:center}
+@media (prefers-reduced-motion:reduce){
+  .slide,.cheer,.nightfall,body[data-rest] .dock,body[data-rest] .photo-view .pager{transition:none}
+  .cheer,.cheer.on{transform:translate(-50%,-50%)}
+}
 
 /* ---------- Phones and portrait: a stacked agenda for checking from the couch ---------- */
 @media (max-width:900px),(max-aspect-ratio:1/1){

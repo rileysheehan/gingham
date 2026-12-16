@@ -67,7 +67,11 @@
             <button id="photo-next" class="arrow" aria-label="Next photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
           </div>
         </header>
-        <div class="photo-card" id="photo-card"><div class="slide-fill" id="slide-fill"></div><img id="slide-a" class="slide" alt=""><img id="slide-b" class="slide" alt=""></div>
+        <button class="photo-card" id="photo-card" aria-label="Next photo">
+          <span class="slide-fill" id="slide-fill"></span>
+          <img id="slide-a" class="slide" alt="" draggable="false"><img id="slide-b" class="slide" alt="" draggable="false">
+          <span class="photo-error" id="photo-error" hidden></span>
+        </button>
       </section>
 
       <section class="view screen-view" id="view-screen" hidden aria-label="Screen time">
@@ -92,7 +96,7 @@
           <section class="setting-group">
             <h2 class="eyebrow">Screen time</h2>
             <div class="setting"><p>Who has it</p><span class="setting-value" id="screen-who"></span><div class="choices update-now" id="screen-open"></div></div>
-            <div class="setting" id="screen-chime-row" hidden><p>When time’s up</p><span class="setting-value">A chime sounds</span><div class="choices update-now"><button id="screen-chime">Play the chime</button></div></div>
+            <div class="setting" id="screen-chime-row" hidden><p>When time’s up</p><span class="setting-value">Chime for timers started here</span><div class="choices update-now"><button id="screen-chime">Play the chime</button></div></div>
             <p class="setting-note">A daily allowance and a timer, kept on the wall. Turning it on and changing time take the household&nbsp;PIN.</p>
           </section>
           <section class="setting-group">
@@ -145,7 +149,7 @@
     </main>
   </div>
 
-  <div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button id="toast-undo">Undo</button></div>
+  <div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button id="stop-chime" hidden>Stop chime</button><button id="toast-undo">Undo</button></div>
 
   <div id="day-dialog" class="modal" role="dialog" aria-modal="true" aria-labelledby="day-title" hidden>
     <div class="dialog day-sheet">
@@ -159,8 +163,8 @@
   <div id="add-dialog" class="modal top" role="dialog" aria-modal="true" aria-labelledby="add-title" hidden>
     <div class="dialog add">
       <h2 id="add-title">Add</h2>
-      <div class="add-row"><input id="add-input" type="text" maxlength="200" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"><button id="add-go" class="key go">Add</button></div>
-      <p id="add-note"></p>
+      <div class="add-row"><input id="add-input" aria-labelledby="add-title" type="text" maxlength="200" autocomplete="off" autocapitalize="sentences" enterkeyhint="done"><button id="add-go" class="key go">Add</button></div>
+      <p id="add-note" role="status"></p>
       <button id="close-add" class="wide quiet">Done</button>
     </div>
   </div>
@@ -169,7 +173,7 @@
     <div class="dialog manage">
       <p class="eyebrow" id="manage-eyebrow">Manage from a phone</p>
       <h2 id="manage-title">Enter the household PIN</h2>
-      <p id="manage-note"></p>
+      <p id="manage-note" role="status"></p>
       <p class="pin-dots" id="pin-dots" aria-hidden="true"></p>
       <div class="keypad" id="keypad"></div>
       <div class="qr-plate" id="manage-qr" hidden></div>
@@ -192,7 +196,7 @@
   <div id="legend-dialog" class="modal" role="dialog" aria-modal="true" aria-labelledby="legend-title" hidden>
     <div class="dialog calendars">
       <h2 id="legend-title">Calendars</h2>
-      <div id="legend-list"></div>
+      <div id="legend-list" tabindex="0"></div>
       <button id="close-legend" class="wide">Close</button>
     </div>
   </div>

@@ -6,6 +6,10 @@
 // entry, and so is each stop of the timer. What is left is always worked out from the day's entries, never stored, so the
 // record and the number on the wall cannot disagree. Nothing carries over from one day to the next.
 //
+// A grown-up's change can also be for tomorrow (MER-2435): it is an entry on tomorrow's day, which has no timer and starts
+// from the daily allowance in force when it begins. Every change names the date it is for, as the page showed it, and only
+// today and tomorrow in the household's zone are accepted, so a press that crosses midnight never lands on the wrong day.
+//
 // Time is the server's, in the household's own zone (zone.js): the frame has no clock battery and has booted into 2009,
 // so a timer's start, how long it ran and where a day ends are never asked of the frame. A timer stops by itself when
 // the time left runs out, charged exactly to zero; more time is a grown-up's to add, and then someone starts it again. A
@@ -28,6 +32,8 @@ const UNDO_MS = 15000;                                   // a timer's start or s
 const fail = (status, message) => Object.assign(Error(message), {status});
 const text = (value, max) => String(value == null ? '' : value).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 const nextDay = day => new Date(Date.parse(day + 'T12:00:00Z') + 86400000).toISOString().slice(0, 10);
+const weekday = day => new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', {weekday: 'long', timeZone: 'UTC'});
+const validKey = k => typeof k === 'string' && /^[A-Za-z0-9_-]{8,40}$/.test(k);
 const validAllowance = n => Number.isInteger(n) && n >= ALLOWANCE.min && n <= ALLOWANCE.max && n % ALLOWANCE.step === 0;
 const newId = () => crypto.randomBytes(6).toString('hex');
 
@@ -39,6 +45,7 @@ function cleanEntry(e) {
     if (!Number.isInteger(e.minutes) || !e.minutes || Math.abs(e.minutes) > CHANGE_MAX) return null;
     out.minutes = e.minutes;
     if (REASONS.includes(e.reason)) out.reason = e.reason;
+    if (validKey(e.key)) out.key = e.key;
   } else if (e.kind === 'timer') {
     if (!Number.isInteger(e.seconds) || e.seconds < 0 || !Number.isFinite(Date.parse(e.from))) return null;
     out.seconds = e.seconds; out.from = new Date(e.from).toISOString();
@@ -134,16 +141,22 @@ function createRewards({file, persist = true, initial = null, now = () => Date.n
   }
   const todayOf = (p, at) => { const day = dayIn(zone(), at); if (!p.days[day]) p.days[day] = {allowance: p.allowance, entries: [], timer: null}; return p.days[day]; };
   function personIn(all, id) { const p = all.people.find(x => x.id === id); if (!p) throw fail(404, 'That person has no screen time here.'); return p; }
+  // A day's record as the wall shows it, newest first, each removed entry marked with when.
+  function entriesOf(d) {
+    const counts = standing(d.entries), removedAt = {};
+    for (const e of d.entries) if (e.kind === 'remove' && counts(e)) removedAt[e.target] = Date.parse(e.at);
+    return d.entries.filter(e => e.kind !== 'remove').map(e => ({id: e.id, at: Date.parse(e.at), kind: e.kind,
+      ...(e.kind === 'timer' ? {seconds: e.seconds, from: Date.parse(e.from)} : {minutes: e.minutes}), ...(e.by === 'time-up' ? {timeUp: true} : {}), ...(e.reason ? {reason: e.reason} : {}),
+      ...(e.id in removedAt ? {removed: removedAt[e.id]} : {})})).reverse();
+  }
   function view(all, at) {
-    const day = dayIn(zone(), at);
-    return {unit: all.unit, day, now: at, people: all.people.map(p => {
-      const d = p.days[day] || {allowance: p.allowance, entries: [], timer: null}, s = summary(d, at), counts = standing(d.entries);
-      const removedAt = {};
-      for (const e of d.entries) if (e.kind === 'remove' && counts(e)) removedAt[e.target] = Date.parse(e.at);
-      const entries = d.entries.filter(e => e.kind !== 'remove').map(e => ({id: e.id, at: Date.parse(e.at), kind: e.kind,
-        ...(e.kind === 'timer' ? {seconds: e.seconds, from: Date.parse(e.from)} : {minutes: e.minutes}), ...(e.by === 'time-up' ? {timeUp: true} : {}), ...(e.reason ? {reason: e.reason} : {}),
-        ...(e.id in removedAt ? {removed: removedAt[e.id]} : {})})).reverse();
-      return {id: p.id, name: p.name, on: p.on, nextAllowance: p.allowance, ...s, timer: d.timer ? {since: Date.parse(d.timer.since)} : null, entries};
+    const day = dayIn(zone(), at), tomorrow = nextDay(day);
+    return {unit: all.unit, day, tomorrow, now: at, people: all.people.map(p => {
+      const d = p.days[day] || {allowance: p.allowance, entries: [], timer: null}, s = summary(d, at);
+      // Tomorrow, so each grown-up sees what is already set before pressing: its own entries only, no timer.
+      const n = p.days[tomorrow] || {allowance: p.allowance, entries: [], timer: null}, t = totals(n);
+      return {id: p.id, name: p.name, on: p.on, nextAllowance: p.allowance, ...s, timer: d.timer ? {since: Date.parse(d.timer.since)} : null, entries: entriesOf(d),
+        tomorrow: {day: tomorrow, allowance: n.allowance, earned: t.earned, adjusted: t.adjusted, total: n.allowance + t.earned + t.adjusted, entries: entriesOf(n)}};
     })};
   }
   function read() {
@@ -161,7 +174,20 @@ function createRewards({file, persist = true, initial = null, now = () => Date.n
     write(all);
     return {...view(all, at), ...(result ? {changed: result} : {})};
   }
-  function push(d, entry) { if (d.entries.length >= MAX_ENTRIES) throw fail(409, 'Today’s record is full.'); d.entries.push(entry); return entry.id; }
+  function push(d, entry) { if (d.entries.length >= MAX_ENTRIES) throw fail(409, 'That day’s record is full.'); d.entries.push(entry); return entry.id; }
+  // The day a grown-up's change is for: the date the page showed, which must still be today or tomorrow in the household's
+  // zone. A date that became today at midnight is today. No date is today, as the wall sent before dates were asked for.
+  // Tomorrow's day is made with the allowance it would start with; person() keeps it in step until it begins.
+  function dayFor(p, at, day) {
+    const today = dayIn(zone(), at), tomorrow = nextDay(today);
+    if (day == null || day === '') return todayOf(p, at);
+    if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day)) throw fail(400, 'Send the day as YYYY-MM-DD.');
+    if (day < today) throw fail(409, weekday(day) + ' is over, so nothing changed.');
+    if (day > tomorrow) throw fail(409, 'Only today and tomorrow can be changed.');
+    if (day === today) return todayOf(p, at);
+    if (!p.days[day]) p.days[day] = {allowance: p.allowance, entries: [], timer: null};
+    return p.days[day];
+  }
 
   return {
     read,
@@ -202,34 +228,43 @@ function createRewards({file, persist = true, initial = null, now = () => Date.n
       return {kind: 'resume'};
     }),
     // A grown-up's change, behind the PIN (server.js checks the manage token): time added, earned (added with a reason)
-    // or taken away.
-    adjust: (id, minutes, reason, by) => change((all, at) => {
+    // or taken away, on today or tomorrow (`day`). `key` is the page's own name for one press: a press sent again (a retry,
+    // or a second tap before the answer) finds the entry the first one made and adds nothing. Two grown-ups pressing at
+    // once are two presses, so two entries: entries only append, and change() reads, changes and writes in one step.
+    adjust: (id, minutes, reason, by, {day, key} = {}) => change((all, at) => {
       if (!Number.isInteger(minutes) || !minutes || Math.abs(minutes) > CHANGE_MAX) throw fail(400, 'Add or take away 1 to ' + CHANGE_MAX + ' minutes.');
       if (reason != null && !(minutes > 0 && REASONS.includes(reason))) throw fail(400, 'A reason goes with time added: ' + REASONS.join(', ') + '.');
-      const p = personIn(all, id), d = todayOf(p, at);
-      const entry = push(d, {id: newId(), at: new Date(at).toISOString(), kind: reason ? 'earn' : 'adjust', minutes, ...(reason ? {reason} : {}), by: String(by || '')});
-      return {kind: 'adjust', entry};
+      if (key != null && !validKey(key)) throw fail(400, 'Send the key as 8 to 40 letters, digits, - or _.');
+      const p = personIn(all, id);
+      if (key != null) for (const [date, past] of Object.entries(p.days)) {
+        const found = past.entries.find(e => e.key === key);
+        if (found) return {kind: 'adjust', entry: found.id, day: date, repeat: true};
+      }
+      const d = dayFor(p, at, day);
+      const entry = push(d, {id: newId(), at: new Date(at).toISOString(), kind: reason ? 'earn' : 'adjust', minutes, ...(reason ? {reason} : {}), ...(key != null ? {key} : {}), by: String(by || '')});
+      return {kind: 'adjust', entry, day: day == null || day === '' ? dayIn(zone(), at) : day};
     }),
-    // Any of today's entries, or a removal (which puts its entry back). The removal is an entry of its own.
-    remove: (id, target, by) => change((all, at) => {
-      const p = personIn(all, id), d = todayOf(p, at), found = d.entries.find(e => e.id === target);
-      if (!found) throw fail(404, 'That is not in today’s record.');
+    // Any of the day's entries, or a removal (which puts its entry back). The removal is an entry of its own.
+    remove: (id, target, by, day) => change((all, at) => {
+      const p = personIn(all, id), d = dayFor(p, at, day), found = d.entries.find(e => e.id === target);
+      if (!found) throw fail(404, 'That is not in that day’s record.');
       const counts = standing(d.entries);
       if (!counts(found)) throw fail(409, 'That is already removed.');
       const entry = push(d, {id: newId(), at: new Date(at).toISOString(), kind: 'remove', target, by: String(by || '')});
       return {kind: 'remove', entry};
     }),
     // The undo of a removal: the removal is removed, so its entry counts again. Found by the entry it removed.
-    restore: (id, target, by) => change((all, at) => {
-      const p = personIn(all, id), d = todayOf(p, at), counts = standing(d.entries);
+    restore: (id, target, by, day) => change((all, at) => {
+      const p = personIn(all, id), d = dayFor(p, at, day), counts = standing(d.entries);
       const removal = d.entries.filter(e => e.kind === 'remove' && e.target === target && counts(e)).pop();
       if (!removal) throw fail(409, 'That is not removed.');
       push(d, {id: newId(), at: new Date(at).toISOString(), kind: 'remove', target: removal.id, by: String(by || '')});
       return {kind: 'restore'};
     }),
     // Someone new, or a change to someone: on or off, their name, and the allowance their days start with. A new allowance
-    // starts tomorrow: today keeps the one it started with (and changes through an entry). Turning someone off stops
-    // their timer first, so nothing runs where nobody can see it. Their record stays.
+    // starts tomorrow: today keeps the one it started with (and changes through an entry), and a tomorrow that already has
+    // entries takes the new one. Turning someone off stops their timer first, so nothing runs where nobody can see it.
+    // Their record stays.
     person: ({id, name, on, allowance}, by) => change((all, at) => {
       if (allowance !== undefined && !validAllowance(allowance)) throw fail(400, 'A daily allowance is 0 to ' + ALLOWANCE.max + ' minutes, in steps of ' + ALLOWANCE.step + '.');
       if (on !== undefined && typeof on !== 'boolean') throw fail(400, 'Send on as true or false.');
@@ -245,7 +280,10 @@ function createRewards({file, persist = true, initial = null, now = () => Date.n
       p = personIn(all, String(id));
       const d = todayOf(p, at);
       if (name !== undefined) { const named = text(name, 30); if (!named) throw fail(400, 'Give them a name.'); p.name = named; }
-      if (allowance !== undefined) p.allowance = allowance;
+      if (allowance !== undefined) {
+        p.allowance = allowance;
+        for (const [date, later] of Object.entries(p.days)) if (date > dayIn(zone(), at)) later.allowance = allowance;
+      }
       if (on === false && d.timer) {
         push(d, {id: newId(), at: new Date(at).toISOString(), kind: 'timer', seconds: Math.max(0, Math.floor((at - Date.parse(d.timer.since)) / 1000)), from: d.timer.since, by: String(by || '')});
         d.timer = null;

@@ -28,12 +28,14 @@ test('A frame sees its own household and nobody else\'s', async () => {
     assert.equal((await (await fetch(base + '/api/household?household=beta', as(a))).json()).name, 'Alpha', 'a frame cannot name the household it wants');
     // A new screen pairs by code: nothing until approved, then its own cookie, then beta's data and only beta's.
     // The phone pages are only pages: anyone may load them, and they show nothing until the tasks answer.
-    for (const page of ['/lists', '/setup']) assert.equal((await fetch(base + page)).status, 200);
+    for (const page of ['/lists', '/setup', '/screen']) assert.equal((await fetch(base + page)).status, 200);
     // Google's way back in answers with a page, never caches, and gets nothing done without a state it issued.
     const oauth = await fetch(base + '/oauth/google?state=made-up&code=stolen');
     assert.deepEqual([oauth.status, oauth.headers.get('cache-control'), oauth.headers.get('referrer-policy')], [400, 'no-store', 'no-referrer']);
     assert.match(await (await fetch(base + '/lists')).text(), /lists-page\.js/);
     assert.equal((await fetch(base + '/api/tasks')).status, 401, 'the lists page gets nothing for a stranger');
+    assert.match(await (await fetch(base + '/screen')).text(), /screen-page\.js/);
+    assert.equal((await fetch(base + '/api/rewards')).status, 401, 'nor the screen time page');
     const post = (url, body, headers = {}) => fetch(base + url, {method: 'POST', headers: {'x-gingham': '1', 'content-type': 'application/json', ...headers}, body: JSON.stringify(body)});
     assert.equal((await fetch(base + '/api/pair/start', {method: 'POST'})).status, 405, 'not without the header a browser form cannot send');
     assert.notEqual((await fetch(base + '/api/pair/start', {method: 'POST', headers: {'x-family-frame': '1', 'content-type': 'application/json'}, body: '{}'})).status, 405, 'a page kept from before the rename still works');

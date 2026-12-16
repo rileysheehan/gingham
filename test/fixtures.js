@@ -115,6 +115,8 @@ module.exports['screen-over'] = {...module.exports.stress, rewards: screenTime({
 module.exports['screen-none'] = {...module.exports.stress, rewards: screenTime({'2026-09-23': juneDay({entries: [{id: 'e5', at: st('17:10'), kind: 'timer', seconds: 1800, from: st('16:40')}]})})};
 // A day the build before time's up let run past its total: a 50-minute timer against 40, kept as it was recorded.
 module.exports['screen-oldover'] = {...module.exports.stress, rewards: screenTime({'2026-09-23': juneDay({entries: [{id: 'e5', at: st('17:31'), kind: 'timer', seconds: 3000, from: st('16:41')}]})})};
+// The phone's day-over refusal (MER-2435): ten seconds before midnight, on a clock that runs.
+module.exports['screen-midnight'] = {...module.exports.stress, rewards: screenTime({'2026-09-23': juneDay()}, '2026-09-23T23:59:50-05:00')};
 module.exports['screen-newday'] = {...module.exports.stress, rewards: screenTime({'2026-09-23': juneDay({timer: {since: st('23:40')}})}, st('00:05', '09-24'))};
 // The seconds on the ring (MER-2089), each on a still clock at 5:40 PM: a timer on for 30:00, 24:37, 0:42 and, with 35
 // minutes more earned, 1:04:37 left; one that time's up stopped 1:12 ago (so a page loading now chimes); and stopped
