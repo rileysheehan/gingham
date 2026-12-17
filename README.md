@@ -24,6 +24,7 @@ copy holds that copy's secrets.
   taking away time takes the household PIN. Off until a grown-up turns it on.
 - **Text sized for the room.** Smaller, Standard or Larger, for the rows and the lists; the clock and the layout stay
   as they are.
+- **°F or °C** as the household's country uses, or as you choose in Settings.
 - **It behaves itself.** Brightness follows sunrise and sunset. After a while it drifts to photos and comes back. After a
   power cut, or with the internet down, it shows the last good screen and says from when.
 
