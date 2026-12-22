@@ -77,7 +77,7 @@ a.button.primary{background:var(--accent);color:var(--on-accent)}
 .chips.lists .chip{flex:none;font-size:.95rem;padding:.65rem .95rem;min-height:2.75rem;border-radius:1.4rem;max-width:100%;white-space:normal}
 .add-bar{position:sticky;top:0;z-index:2;display:flex;gap:.5rem;align-items:stretch;padding:.8rem 0;background:var(--surface)}
 .add-bar input{min-width:0;margin-top:0;background:var(--card)}
-.add-bar button.primary{width:auto;margin-top:0;padding:0 1.3rem}
+.add-bar button.primary{flex:none;width:auto;margin-top:0;padding:0 1.3rem}
 .lists-page .card{padding-top:.5rem;padding-bottom:.5rem}
 .lists-page .card>.note{padding:.8rem 0}
 /* No rows to show (the lists could not be loaded) is no card, not an empty white bar under the error. */
